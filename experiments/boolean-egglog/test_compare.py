@@ -73,6 +73,10 @@ def test_normalized_siblings_yield_a_validated_reusable_call(monkeypatch):
     assert sum(row["independent_validation"]["inputs_checked"] for row in report["siblings"]) == 480
     assert all(row["independent_validation"]["outcome"] == "equal_on_complete_boolean_projection"
                for row in report["siblings"])
+    for method in ("direct_validation", "operand_order_validation"):
+        assert all(row[method]["outcome"] == "equal_on_complete_boolean_projection"
+                   for row in report["siblings"])
+        assert sum(row[method]["inputs_checked"] for row in report["siblings"]) == 480
     original, normalized = (report["libraries"][key] for key in ("original", "normalized"))
     assert original["definition_inclusive_size"] == 173
     assert normalized["definition_inclusive_size"] == 128
@@ -84,6 +88,16 @@ def test_normalized_siblings_yield_a_validated_reusable_call(monkeypatch):
     evaluation = normalized["evaluation"]
     assert evaluation["selected_candidate"]["op"] == "call"
     assert evaluation["candidate_correct"] == evaluation["sealed_count"] == 5
+
+    direct = report["libraries"]["direct_de_morgan"]
+    assert direct["input_corpus_size"] == normalized["input_corpus_size"] == 138
+    assert direct["definition_inclusive_size"] == normalized["definition_inclusive_size"]
+    assert direct["evaluation"]["search"]["candidate"]["attempts"] == evaluation["search"]["candidate"]["attempts"] == 8
+    assert direct["evaluation"]["candidate_correct"] == 5
+    assert direct["used_learned_calls"]
+    ordered = report["libraries"]["operand_order_only"]
+    assert ordered["definition_inclusive_size"] == original["definition_inclusive_size"]
+    assert ordered["evaluation"]["search"]["candidate"]["stop"] == "term_budget"
 
     target = library_case.target()
     for row in target["heldout_examples"]:

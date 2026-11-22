@@ -63,13 +63,29 @@ def normalize(ast, rounds):
     graph = EGraph(term)
     run = graph.run(NORMALIZATION_LAWS * rounds)
     representative = order_commutative(decode(graph.extract(term))[0])
+    return representative, sum(run.num_matches_per_rule.values())
+
+
+def reduce_de_morgan(ast):
+    if "op" not in ast:
+        return ast
+    revised = node(ast["op"], *(reduce_de_morgan(arg) for arg in ast["args"]))
+    match revised:
+        case {"op": "not", "args": [{"op": ("and" | "or") as op, "args": [
+            {"op": "not", "args": [left]}, {"op": "not", "args": [right]},
+        ]}]}:
+            return node({"and": "or", "or": "and"}[op], left, right)
+    return revised
+
+
+def validate_rewrite(ast, representative):
     original_names = _variables(ast)
     if not set(_variables(representative)).issubset(original_names):
         raise RuntimeError("rewritten sibling introduced a new input")
     check = compare_programs(ast, representative, original_names)
     if check["outcome"] != "equal_on_complete_boolean_projection":
         raise RuntimeError("rewritten sibling failed independent exhaustive validation")
-    return representative, check, sum(run.num_matches_per_rule.values())
+    return check
 
 
 def target():
@@ -87,17 +103,26 @@ def compare_libraries(*, max_terms=1000, max_cost=7, rewrite_rounds=4):
         raise ValueError("expected max_terms 1..10000, max_cost 1..12 and rewrite_rounds 1..8")
     source = siblings()
     started = perf_counter()
-    normalized, checks = [], []
+    normalized, direct, ordered, checks = [], [], [], []
     for task in source:
         original = task["program"]
-        revised, check, matches = normalize(original, rewrite_rounds)
+        revised, matches = normalize(original, rewrite_rounds)
+        direct_ast = reduce_de_morgan(original)
+        ordered_ast = order_commutative(original)
         normalized.append({**task, "program": revised})
+        direct.append({**task, "program": direct_ast})
+        ordered.append({**task, "program": ordered_ast})
         checks.append({"id": task["id"], "original": original, "normalized": revised,
-                       "independent_validation": check, "rule_matches": matches})
+                       "direct_de_morgan": direct_ast, "operand_order_only": ordered_ast,
+                       "independent_validation": validate_rewrite(original, revised),
+                       "direct_validation": validate_rewrite(original, direct_ast),
+                       "operand_order_validation": validate_rewrite(original, ordered_ast),
+                       "rule_matches": matches})
     normalized_seconds = perf_counter() - started
     libraries = {}
-    # Freeze both libraries before constructing the program-free target rows.
-    for name, tasks in (("original", source), ("normalized", normalized)):
+    # Freeze the libraries before constructing the program-free target rows.
+    for name, tasks in (("original", source), ("normalized", normalized),
+                        ("direct_de_morgan", direct), ("operand_order_only", ordered)):
         started = perf_counter()
         library = learn_library(tasks)
         synthesis_seconds = perf_counter() - started
