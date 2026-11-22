@@ -4,7 +4,11 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("egglog")
-from compare import compare, compare_programs
+from egglog import EGraph
+
+from compare import (DE_MORGAN_IDENTITIES, NORMALIZATION_LAWS, PRIMITIVE_IDENTITIES, Formula, compare,
+                     compare_programs, decode)
+import library_case
 
 
 CASES = json.loads(Path(__file__).with_name("cases.json").read_text())
@@ -44,3 +48,48 @@ def test_exhausting_limits_leaves_the_fit_unavailable(limits, reason):
     for engine in ("baseline", "egglog"):
         assert report[engine]["program"] is None
         assert report[engine]["stop"] == reason
+
+
+def test_same_egraph_keeps_variables_that_share_observed_columns_separate():
+    a, b = map(Formula.name, ("a", "b"))
+    identity = a.both(Formula.true())
+    graph = EGraph(a, b, identity)
+    graph.run(NORMALIZATION_LAWS * 4)
+    graph.check(a == identity)
+    graph.check_fail(a == b)
+
+
+@pytest.mark.parametrize("identity", PRIMITIVE_IDENTITIES + DE_MORGAN_IDENTITIES)
+def test_rewrite_identity_on_complete_boolean_domain(identity):
+    a, b = map(Formula.name, ("a", "b"))
+    left, right = identity(a, b)
+    check = compare_programs(decode(left)[0], decode(right)[0], ["a", "b"])
+    assert check == {"outcome": "equal_on_complete_boolean_projection", "inputs_checked": 4}
+
+
+def test_normalized_siblings_yield_a_validated_reusable_call(monkeypatch):
+    report = library_case.compare_libraries()
+    assert {row["id"] for row in report["siblings"]}.isdisjoint({report["target_id"]})
+    assert sum(row["independent_validation"]["inputs_checked"] for row in report["siblings"]) == 480
+    assert all(row["independent_validation"]["outcome"] == "equal_on_complete_boolean_projection"
+               for row in report["siblings"])
+    original, normalized = (report["libraries"][key] for key in ("original", "normalized"))
+    assert original["definition_inclusive_size"] == 173
+    assert normalized["definition_inclusive_size"] == 128
+    assert normalized["library_compression"] == 10
+    assert original["evaluation"]["search"]["candidate"]["stop"] == "term_budget"
+    assert not original["used_learned_calls"]
+    call, = normalized["used_learned_calls"]
+    assert normalized["library"]["library"][call]["support"] == 6
+    evaluation = normalized["evaluation"]
+    assert evaluation["selected_candidate"]["op"] == "call"
+    assert evaluation["candidate_correct"] == evaluation["sealed_count"] == 5
+
+    target = library_case.target()
+    for row in target["heldout_examples"]:
+        row["output"] = not row["output"]
+    monkeypatch.setattr(library_case, "target", lambda: target)
+    changed = library_case.compare_libraries()["libraries"]["normalized"]
+    assert changed["library"] == normalized["library"]
+    assert changed["evaluation"]["selected_candidate"] == evaluation["selected_candidate"]
+    assert changed["evaluation"]["candidate_correct"] == 0

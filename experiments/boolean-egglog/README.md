@@ -24,3 +24,19 @@ The settings cap the same AST cost and number of candidate submissions in each e
 ## Initial run
 
 With egglog 14.0.0 and a cost limit of 7, both engines found a cost-1 fit for the sparse contract and a cost-1 alternative with the opposite result at the probe. Both found cost-4 XOR and the independent interpreter found agreement on all four assignments. The XOR fit required 43 baseline attempts and 109 egglog registrations with 285 native rule matches. The baseline completed that fit in about 0.09 ms and the egglog pass in about 33 ms on one local run. These timings describe this small experiment and include the cost of creating the e-graph. At a cost limit of 3, both stopped at the cost bound for XOR.
+
+## Library invention across equivalent siblings
+
+```sh
+.venv/bin/python experiments/boolean-egglog/library_case.py > egglog-library.json
+.venv/bin/python experiments/boolean-egglog/library_case.py --max-cost 12 --max-terms 10000 > egglog-library-wide.json
+```
+
+This synthetic corpus has six renamed sibling programs. Their common five-input Boolean subexpression appears in plain syntax and in several De Morgan forms, under different outer operators. One lane learns directly from the original ASTs. The other applies the primitive identities and reducing De Morgan rules, extracts an expression per sibling, orders commutative operands to resolve extraction ties, and gives the resulting ASTs to the same learner. The reference interpreter checked each rewritten sibling on every possible assignment, 480 in total. Both libraries are frozen before the separate target is constructed. A direct Boolean function labels 27 target fitting rows and five sealed rows. The search receives the same target examples and limits in both lanes.
+
+| Library input | Input corpus size | Definition-inclusive size | Learned library savings | Selected program | Sealed checks |
+| --- | ---: | ---: | ---: | --- | --- |
+| Original ASTs | 174 | 173 | 1 | Term budget reached | Unavailable |
+| Egglog-normalized ASTs | 138 | 128 | 10 | Role-bound call after eight attempts | 5/5 |
+
+Sizes use CapCov's existing library cost function. Of the 45-unit advantage over the original lane, 36 units came from simplifying the original syntax and nine came from increased library compression. The normalized library found a definition supported by all six siblings. The original-AST lane hit the 10,000-term limit on the wider run, and the normalized lane selected the same call. The corpus deliberately exercises a case where the siblings share a reusable expression. The measurements show that normalization can help on this corpus. They do not establish how frequently this pattern occurs on production workflows.

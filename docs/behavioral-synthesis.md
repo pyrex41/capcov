@@ -24,4 +24,4 @@ The input maps IDs under `operations` to `family` and Boolean `examples`. Per fa
 
 ## Compare Boolean search strategies
 
-The [optional egglog experiment](../experiments/boolean-egglog/README.md) compares primitive Boolean synthesis using CapCov's observation-vector enumerator and bounded e-graph rewriting. It uses the reference interpreter to validate candidate fits, independently check equality across the finite Boolean projection, and exhibit disagreement at an unlabelled probe.
+The [optional egglog experiment](../experiments/boolean-egglog/README.md) compares primitive Boolean synthesis using CapCov's observation-vector enumerator and bounded e-graph rewriting. It uses the reference interpreter to validate candidate fits, independently check equality across the finite Boolean projection, and exhibit disagreement at an unlabelled probe. The experiment also compares library invention on renamed sibling programs before and after Boolean normalization, including definition costs and the actual call selected on a separate target.

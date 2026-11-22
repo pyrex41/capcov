@@ -36,22 +36,30 @@ class Formula(Expr):
 
 x, y = vars_("x y", Formula)
 false, true = Formula.false(), Formula.true()
-LAWS = ruleset(
-    rewrite(false.negate()).to(true),
-    rewrite(true.negate()).to(false),
-    rewrite(x.negate().negate()).to(x),
-    rewrite(x.both(y)).to(y.both(x)),
-    rewrite(x.either(y)).to(y.either(x)),
-    rewrite(x.equal(y)).to(y.equal(x)),
-    rewrite(x.both(false)).to(false),
-    rewrite(x.both(true)).to(x),
-    rewrite(x.both(x)).to(x),
-    rewrite(x.either(false)).to(x),
-    rewrite(x.either(true)).to(true),
-    rewrite(x.either(x)).to(x),
-    rewrite(x.equal(false)).to(x.negate()),
-    rewrite(x.equal(true)).to(x),
-    rewrite(x.equal(x)).to(true),
+PRIMITIVE_IDENTITIES = (
+    lambda x, y: (false.negate(), true),
+    lambda x, y: (true.negate(), false),
+    lambda x, y: (x.negate().negate(), x),
+    lambda x, y: (x.both(y), y.both(x)),
+    lambda x, y: (x.either(y), y.either(x)),
+    lambda x, y: (x.equal(y), y.equal(x)),
+    lambda x, y: (x.both(false), false),
+    lambda x, y: (x.both(true), x),
+    lambda x, y: (x.both(x), x),
+    lambda x, y: (x.either(false), x),
+    lambda x, y: (x.either(true), true),
+    lambda x, y: (x.either(x), x),
+    lambda x, y: (x.equal(false), x.negate()),
+    lambda x, y: (x.equal(true), x),
+    lambda x, y: (x.equal(x), true),
+)
+DE_MORGAN_IDENTITIES = (
+    lambda x, y: (x.negate().both(y.negate()).negate(), x.either(y)),
+    lambda x, y: (x.negate().either(y.negate()).negate(), x.both(y)),
+)
+LAWS = ruleset(*(rewrite(lhs).to(rhs) for lhs, rhs in (identity(x, y) for identity in PRIMITIVE_IDENTITIES)))
+NORMALIZATION_LAWS = LAWS | ruleset(
+    *(rewrite(lhs).to(rhs) for lhs, rhs in (identity(x, y) for identity in DE_MORGAN_IDENTITIES))
 )
 OPERATORS = {"not": Formula.negate, "and": Formula.both, "or": Formula.either, "eq": Formula.equal}
 
@@ -96,10 +104,13 @@ def egglog_search(examples, *, max_terms, max_cost, rewrite_rounds):
     attempts = 0
     rule_matches = 0
     batches = 0
+    extracted = 0
+    scored = 0
 
     def result(program, cost, stop):
         return {"program": program, "cost": cost, "stop": stop, "attempts": attempts,
-                "retained": sum(map(len, levels)), "rule_matches": rule_matches, "batches": batches}
+                "retained": sum(map(len, levels)), "rule_matches": rule_matches, "batches": batches,
+                "extracted": extracted, "scored": scored}
 
     for cost in range(1, max_cost + 1):
         expressions = list(islice(generate(cost, names, levels), max_terms - attempts))
@@ -113,6 +124,7 @@ def egglog_search(examples, *, max_terms, max_cost, rewrite_rounds):
         representatives = set()
         for expression in expressions:
             representative, native_cost = graph.extract(expression, include_cost=True)
+            extracted += 1
             ast, extracted_cost = decode(representative)
             if extracted_cost != native_cost or extracted_cost > cost:
                 raise RuntimeError("egglog extraction violated the DSL cost model")
@@ -120,6 +132,7 @@ def egglog_search(examples, *, max_terms, max_cost, rewrite_rounds):
                 continue
             representatives.add(representative)
             levels[cost].append(representative)
+            scored += 1
             if compile_body(ast, names, mask, {})(variable_bits) == goal:
                 return result(ast, extracted_cost, "fit")
         if attempts == max_terms:
