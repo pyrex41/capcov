@@ -21,3 +21,7 @@ For porting, give the target its full `examples` array and optional `reachable_i
     python -m capcov synthesize-batch operations.json --out batch.json --max-families 100 --max-cost 9 --max-terms 50000
 
 The input maps IDs under `operations` to `family` and Boolean `examples`. Per family, the final eligible ID in sorted order is isolated from invention. Search first solves the eligible siblings, then invents a library and fits the target's entire known contract. Inspect the budget stops, exclusions, actual call use and both fit results. `capcov learn evaluate` separately compares named observations in training and held-out operations, keeping candidate evidence independent from incumbent consistency.
+
+## Compare Boolean search strategies
+
+The [optional egglog experiment](../experiments/boolean-egglog/README.md) compares primitive Boolean synthesis using CapCov's observation-vector enumerator and bounded e-graph rewriting. It uses the reference interpreter to validate candidate fits, independently check equality across the finite Boolean projection, and exhibit disagreement at an unlabelled probe.
