@@ -121,8 +121,8 @@ wall-clock bound using GNU `timeout`. Run the commands in order, with
 
 ```sh
 timeout 120 .venv/bin/python experiments/boolean-egglog/scan_boolean_source.py > python-discovery.json
-timeout 120 go run experiments/boolean-egglog/scan_go.go "$(go env GOROOT)/src" > go-expressions.jsonl 2> go-source.log
-timeout 120 .venv/bin/python experiments/boolean-egglog/scan_boolean_source.py --go-expressions go-expressions.jsonl > go-discovery.json
+timeout 120 go run experiments/boolean-egglog/scan_go.go "$(go env GOROOT)/src" > go-expressions.jsonl 2> go-provenance.json
+timeout 120 .venv/bin/python experiments/boolean-egglog/scan_boolean_source.py --go-expressions go-expressions.jsonl --go-provenance go-provenance.json > go-discovery.json
 ```
 
 The Python scan skips files named `test_*.py` and directories named
@@ -131,29 +131,43 @@ The Python scan skips files named `test_*.py` and directories named
 the toolchain commands under `src/cmd`. Both abort on parse errors and cap
 the scan at 6,000 files and 100,000 expressions per language. Expressions
 above 31 projected nodes or eight distinct atoms are counted and excluded.
-Among the rest, an expression qualifies for egglog comparison if the direct
-normalizer changes it beyond commutative ordering. Every qualifying expression
-is compared against both one direct pass and up to four direct passes. The
-runner checks both normalizers against every truth assignment to their opaque
-atoms and records up to four egglog rounds. The screen leaves expressions
-unchanged by the direct pass unchecked for egglog-only changes.
+The runner compares each changed expression in egglog against both one direct
+pass and up to four direct passes. For expressions unchanged by the direct
+pass, it assigns new atom names by order of first occurrence and checks each
+distinct renamed tree once per language. Renaming preserves tree structure,
+repeated atoms and costs. The unchanged-form comparison therefore detects
+smaller extracted forms and checks structural equality for the renamed trees.
+Every extracted result is checked against all Boolean assignments to its opaque
+atoms. Egglog has a four-round bound.
 
-| Source | Parsed files | Logical subtrees | Over node or atom bounds | Unchanged by direct | Compared in egglog | Different after one direct pass | Different with egglog |
+| Source | Parsed files | Logical subtrees | Over node or atom bounds | Direct reductions checked individually | Direct-unchanged sites | Renamed forms checked | Smaller with egglog |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| CPython 3.14.7 | 661 | 7,852 | 6 | 7,844 | 2 | 0 | 0 |
-| Go 1.27.3 | 4,065 | 48,693 | 257 | 48,155 | 281 | 0 | 0 |
+| CPython 3.14.7 | 661 | 7,852 | 6 | 2 | 7,844 | 121 | 0 |
+| Go 1.27.3 | 4,065 | 48,693 | 257 | 281 | 48,155 | 473 | 0 |
 
-Both scans completed with zero parse failures. In the 283 expressions
-compared, all normalization stabilized within four rounds, and one direct
-pass and egglog produced the same representative after operand sorting.
+Both scans completed with zero parse failures and stabilized within four
+rounds. On all 283 direct reductions, one direct pass and egglog produced
+the same representative after operand sorting. For the 55,999 other
+in-bounds sites, egglog preserved the renamed tree after operand sorting.
 The two Python reductions were double negations in `idlelib/debugobj.py`
-and `idlelib/pyshell.py`. The discovery run found no qualifying corpus for
-a second learner and oracle comparison. Its counts are over syntax sites,
-including nested expressions, and carry no conclusions about source program
-short-circuiting, effects, or behavior of the expressions skipped by the screen.
+and `idlelib/pyshell.py`. No qualifying source family advanced to a second
+learner and oracle comparison. The census counts syntax sites, including
+nested subtrees, and checks the projected formulas under the configured laws.
+Source-level short-circuiting and side effects require separate checks.
 
 Source manifests hash the ordered lines `relative/path SHA-256\n` for all
 parsed files. The CPython manifest digest was
 `080d2712eed97ec73cee1988e68d03930933cc16577e9a62ab7bfd9e951c8c63`.
 The Go digest was
 `d8571f4e37cb294dc231d2b2fb68c730b54cab7dc3acfbddb510df43c7280242`.
+
+The Go scanner emits a JSON provenance record on stderr after it completes
+the projection stream. The Python consumer checks the stream's exact bytes
+and row count against that record before emitting results, and includes the
+record in the discovery report. Keep both files when moving a receipt.
+The stream digest identifies the JSONL projection, and the separate source
+manifest digest identifies the parsed source files. To verify source identity,
+rerun the scanner against the installed toolchain and compare both digests.
+
+The verified Go stream contained 48,693 rows and had SHA-256
+`e3fb7db13d70eb0d091d0d45f4e52ed893f761f7ea4d9cd6ca118c0be54687eb`.

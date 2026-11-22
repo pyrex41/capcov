@@ -10,10 +10,12 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -62,7 +64,8 @@ func main() {
 	}
 	set := token.NewFileSet()
 	out := bufio.NewWriter(os.Stdout)
-	enc := json.NewEncoder(out)
+	stream := sha256.New()
+	enc := json.NewEncoder(io.MultiWriter(out, stream))
 	manifest := sha256.New()
 	root := os.Args[1]
 	files, expressions := 0, 0
@@ -124,5 +127,14 @@ func main() {
 	if err := out.Flush(); err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("Go files: %d; expressions: %d; source manifest SHA-256: %x", files, expressions, manifest.Sum(nil))
+	provenance := map[string]any{
+		"go_version":             runtime.Version(),
+		"file_count":             files,
+		"source_manifest_sha256": fmt.Sprintf("%x", manifest.Sum(nil)),
+		"row_count":              expressions,
+		"stream_sha256":          fmt.Sprintf("%x", stream.Sum(nil)),
+	}
+	if err := json.NewEncoder(os.Stderr).Encode(provenance); err != nil {
+		log.Fatal(err)
+	}
 }
