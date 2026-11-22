@@ -103,3 +103,57 @@ validation across four folds took about 2 ms for the direct pass and 70 ms for
 egglog. These formulas gave the configured rewrites no opportunity to simplify
 beyond operand order. The result measures cost and reuse on this source family
 and leaves the value of interacting rewrites on other families open.
+
+### Screening for interacting rewrites
+
+A separate source census screened the installed CPython 3.14.7 standard
+library and the Go 1.27.3 source tree. It enumerates every explicit logical
+operator subtree in the included Python and Go files, preserving its source
+location. The projection retains negation, conjunction, disjunction and
+Boolean literals. Other expressions, including comparisons and calls, are
+opaque atoms identified by their syntactic spelling. This screen checks Boolean
+algebra over the projection. For a follow-up corpus it would still require
+type and evaluation checks on the actual operations and an independent oracle.
+
+Run the same census with these tools installed. Each command has a two-minute
+wall-clock bound using GNU `timeout`. Run the commands in order, with
+`set -e` to stop on a failed scan.
+
+```sh
+timeout 120 .venv/bin/python experiments/boolean-egglog/scan_boolean_source.py > python-discovery.json
+timeout 120 go run experiments/boolean-egglog/scan_go.go "$(go env GOROOT)/src" > go-expressions.jsonl 2> go-source.log
+timeout 120 .venv/bin/python experiments/boolean-egglog/scan_boolean_source.py --go-expressions go-expressions.jsonl > go-discovery.json
+```
+
+The Python scan skips files named `test_*.py` and directories named
+`site-packages`, `test`, `tests` or `testdata`. The Go scan skips
+`*_test.go` files and `testdata` and `vendor` directories, and includes
+the toolchain commands under `src/cmd`. Both abort on parse errors and cap
+the scan at 6,000 files and 100,000 expressions per language. Expressions
+above 31 projected nodes or eight distinct atoms are counted and excluded.
+Among the rest, an expression qualifies for egglog comparison if the direct
+normalizer changes it beyond commutative ordering. Every qualifying expression
+is compared against both one direct pass and up to four direct passes. The
+runner checks both normalizers against every truth assignment to their opaque
+atoms and records up to four egglog rounds. The screen leaves expressions
+unchanged by the direct pass unchecked for egglog-only changes.
+
+| Source | Parsed files | Logical subtrees | Over node or atom bounds | Unchanged by direct | Compared in egglog | Different after one direct pass | Different with egglog |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CPython 3.14.7 | 661 | 7,852 | 6 | 7,844 | 2 | 0 | 0 |
+| Go 1.27.3 | 4,065 | 48,693 | 257 | 48,155 | 281 | 0 | 0 |
+
+Both scans completed with zero parse failures. In the 283 expressions
+compared, all normalization stabilized within four rounds, and one direct
+pass and egglog produced the same representative after operand sorting.
+The two Python reductions were double negations in `idlelib/debugobj.py`
+and `idlelib/pyshell.py`. The discovery run found no qualifying corpus for
+a second learner and oracle comparison. Its counts are over syntax sites,
+including nested expressions, and carry no conclusions about source program
+short-circuiting, effects, or behavior of the expressions skipped by the screen.
+
+Source manifests hash the ordered lines `relative/path SHA-256\n` for all
+parsed files. The CPython manifest digest was
+`080d2712eed97ec73cee1988e68d03930933cc16577e9a62ab7bfd9e951c8c63`.
+The Go digest was
+`d8571f4e37cb294dc231d2b2fb68c730b54cab7dc3acfbddb510df43c7280242`.
