@@ -25,3 +25,35 @@ The input maps IDs under `operations` to `family` and Boolean `examples`. Per fa
 ## Compare Boolean search strategies
 
 The [optional egglog experiment](../experiments/boolean-egglog/README.md) compares primitive Boolean synthesis using CapCov's observation-vector enumerator and bounded e-graph rewriting. It uses the reference interpreter to validate candidate fits, independently check equality across the finite Boolean projection, and exhibit disagreement at an unlabelled probe. The experiment also compares library invention on renamed sibling programs before and after Boolean normalization, including definition costs and the actual call selected on a separate target.
+
+### What we found
+
+Keep egglog experimental for now. We did not find evidence that it improves the
+tested CapCov workloads enough to add it to synthesis or replace Soufflé in
+claim checking. The synthesis experiment does not compare claim-checker
+semantics or performance; it cannot settle whether a different engine would be
+useful there.
+
+* On sparse Boolean observations, both search strategies found a fit and an
+  alternative that disagreed on an unlabelled probe. Agreement on observed rows
+  did not establish that the programs were equivalent.
+* On six synthetic sibling programs, normalization exposed a shared definition:
+  definition-inclusive corpus cost fell from 173 to 128, and a held-out target
+  used the definition. A single direct De Morgan pass achieved the same result
+  as egglog, so this shows a benefit of normalization, not an egglog advantage.
+* On four source-pinned CPython Decimal classifiers, the original, direct
+  normalization and egglog lanes invented no definitions and selected the same
+  programs across all 26 balanced training splits. Each made 59 correct
+  predictions out of 104 held-out checks. The finite sample was checked against
+  the separate C Decimal implementation; the projected source expressions did
+  not exercise interacting simplifications.
+* A bounded screen of CPython and Go source found no smaller egglog result than
+  the direct pass under the configured Boolean laws. This was a syntax-level
+  screen over opaque Boolean atoms, not a runtime equivalence check; 263
+  expressions exceeded its size bounds.
+
+The [experiment record](../experiments/boolean-egglog/README.md) contains the
+source identities, controls, search limits and commands. A stronger reason to
+adopt egglog would be a source-backed workload where interacting rewrites
+improve a held-out synthesis outcome over a comparably capable direct
+normalizer, with independently checked behavior and bounded resource costs.
