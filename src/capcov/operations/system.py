@@ -1072,6 +1072,7 @@ def run_adapter(
     *,
     protocol=1,
     artifacts=(),
+    case_errors=False,
     fuel=1024,
     timeout=60,
 ):
@@ -1083,6 +1084,10 @@ def run_adapter(
     Protocol 1 sends the request with its forced outcome and observes state and
     effects, so a rejection label is not checked. Protocol 2 sends no outcome:
     the adapter reports it, and Shen checks it, label included.
+
+    A request the model cannot evaluate stops the run before the adapter is
+    launched. With case_errors the adapter is driven for it too, which may
+    change the target, and the report lists it as unresolved.
     """
     if (
         not isinstance(command, list)
@@ -1109,11 +1114,9 @@ def run_adapter(
                 "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
             )
         sent = modelled = requests
-    # The model and every request are validated before the adapter runs. A
-    # request the model cannot evaluate is still sent to the adapter and is
-    # reported unresolved, instead of ending the run.
+    # The model and every request are validated before the adapter runs.
     checked = evaluate(
-        source, modelled, fuel=fuel, timeout=timeout, case_errors=True
+        source, modelled, fuel=fuel, timeout=timeout, case_errors=case_errors
     )["results"]
     errors = [
         {"case": i, "error": r["error"]} for i, r in enumerate(checked) if "error" in r
@@ -1220,15 +1223,18 @@ def main(argv=None):
     parser.add_argument(
         "--case-errors",
         action="store_true",
-        help="evaluate/certify: report a model error per request (exit 2)",
+        help="evaluate/certify/harness: report a model error per request (exit 2);"
+        " harness also drives the adapter for such a request",
     )
     args = parser.parse_args(argv)
     try:
         source = args.spec.read_text()
         payload = json.loads(args.input.read_text())
         code = 0
-        if args.case_errors and args.mode not in ("evaluate", "certify"):
-            raise OperationError("--case-errors applies to evaluate and certify")
+        if args.case_errors and args.mode not in ("evaluate", "certify", "harness"):
+            raise OperationError(
+                "--case-errors applies to evaluate, certify and harness"
+            )
         if args.mode == "evaluate":
             result = evaluate(
                 source,
@@ -1250,6 +1256,7 @@ def main(argv=None):
                 args.adapter,
                 protocol=args.adapter_protocol,
                 artifacts=args.adapter_artifact,
+                case_errors=args.case_errors,
                 fuel=args.fuel,
                 timeout=args.timeout,
             )
@@ -1307,7 +1314,11 @@ def main(argv=None):
                 timeout=args.timeout,
             )
             code = int(bool(result["differences"]))
-        evaluation = result.get("evaluation", result) if args.case_errors else {}
+        evaluation = (
+            result.get("evaluation", result)
+            if args.case_errors and args.mode != "harness"
+            else {}
+        )
         if any("error" in r for r in evaluation.get("results", [])):
             code = 2
         text = json.dumps(result, indent=2, sort_keys=True) + "\n"

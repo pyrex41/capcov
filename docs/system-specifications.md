@@ -241,11 +241,13 @@ An adapter executable receives one JSON object on stdin:
 the target, perform the requested operation, and return exactly `{state,effects}`
 on stdout. Logs go to stderr. Processes have time/output bounds and run without
 a shell. The adapter is explicitly selected executable code, not a sandbox.
-Before launching it, the model and requests undergo native validation. A request the model cannot
-evaluate is still sent to the adapter, its observation is kept in the
-certificate, and the report lists it under `model_errors` with `matches` false
-and exit code 2. The model has no admissible alternative for such a request, so
-the target's behaviour on it is recorded and not judged.
+Before launching it, the model and requests undergo native validation, and a
+request the model cannot evaluate stops the run. With `--case-errors`
+(`case_errors=True`) such a request is sent to the adapter too, which may change
+the target; its observation is kept in the certificate, and the report lists it
+under `model_errors` with `matches` false and exit code 2. The model has no
+admissible alternative for such a request, so the target's behaviour on it is
+recorded and not judged.
 
 Protocol 1 does not check rejection labels: it sends the forced outcome and
 observes only state and effects, and a v1 `rejected` request admits any label.

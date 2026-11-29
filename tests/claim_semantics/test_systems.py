@@ -468,7 +468,16 @@ class NativeSystemTests(unittest.TestCase):
                 'import json,sys\nr=json.load(sys.stdin)["request"]\nprint(json.dumps({"state":r["state"],"effects":[]}))\n'
             )
             requests = [transfer(state=full), transfer(outcome="aborted")]
-            report = run_adapter(LEDGER, requests, [sys.executable, str(adapter)])
+            # By default the adapter is never launched for such a batch.
+            marker = Path(tmp) / "launched"
+            touching = Path(tmp) / "touching.py"
+            touching.write_text(f'open({str(marker)!r},"w").close()\n')
+            with self.assertRaisesRegex(OperationError, "overflow"):
+                run_adapter(LEDGER, requests, [sys.executable, str(touching)])
+            self.assertFalse(marker.exists())
+            report = run_adapter(
+                LEDGER, requests, [sys.executable, str(adapter)], case_errors=True
+            )
             self.assertFalse(report["matches"])
             self.assertEqual(
                 report["model_errors"], [{"case": 0, "error": "integer-overflow"}]
@@ -484,7 +493,7 @@ class NativeSystemTests(unittest.TestCase):
             payload.write_text(json.dumps(requests))
             result = subprocess.run(
                 [sys.executable, "-m", "capcov", "system", "harness",
-                 "--spec", str(spec), "--input", str(payload),
+                 "--case-errors", "--spec", str(spec), "--input", str(payload),
                  "--adapter", sys.executable, str(adapter)],
                 capture_output=True,
                 text=True,
