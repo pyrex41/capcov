@@ -4,10 +4,12 @@
   "kind": "change",
   "legacy": {
     "model": "outbox.ops",
+    "sha256": "f649bfef4946b83ead13eefd77800dcf7f2db45d4904873a84bdeed0aaa7d5c3",
     "clause": "outbox.send.redelivers-while-pending"
   },
   "intended": {
     "model": "outbox-intended.ops",
+    "sha256": "d16ace4dc893963020f0336b902c7bafde34b87bc56fd3b33e63c20693bd1f78",
     "clause": "outbox.send.at-most-once-delivery-per-job"
   },
   "scope": {
@@ -32,6 +34,7 @@
     "checks": [
       "legacy-counterexample-violates-intended",
       "target-satisfies-intended",
+      "target-delivers-every-sent-job",
       "guard-dropping-mutant-rejected"
     ]
   }
