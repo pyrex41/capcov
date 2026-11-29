@@ -1,0 +1,276 @@
+"""Interface queries and linked histories (docs/replies-and-linked-models.md).
+
+Each history's observations are what the models in play would produce; a
+mutated model stands for a defective implementation, so the single-case checks
+pass and only the rule relating the two sides can catch it.
+"""
+
+import copy
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from capcov.operations import OperationError
+from capcov.operations.linked import allowed, check_link
+from capcov.operations.system import certify, evaluate, json_state
+
+FIXTURE = Path(__file__).parent / "fixtures/linked"
+CLIENT = (FIXTURE / "client.ops").read_text()
+SERVICE = (FIXTURE / "service.ops").read_text()
+LINK = json.loads((FIXTURE / "link.json").read_text())
+NATIVE = bool(shutil.which("bifrost") and os.environ.get("BIFROST_SHEN_GO"))
+if os.environ.get("CAPCOV_SHEN_REQUIRED") and not NATIVE:
+    raise RuntimeError("linked history tests require native Shen")
+
+
+def row(t, k, **fields):
+    return {"table": t, "key": k, "fields": fields}
+
+
+SCREEN = [row("view", "screen", title="old", status="idle", request="", wanted="")]
+NOTE = [row("note", "a", title="old")]
+SAVE = ("save", {"request": "r", "title": "new"})
+RETRY = ("retry", {"request": "r", "title": "new"})
+RENAME = ("rename", {"id": "a", "title": "new", "request": "r"})
+RENAMED = ("renamed", {"request": "r", "title": "new"})
+UNSURE = ("unsure", {"request": "r"})
+
+
+class History:
+    """Run cases in order, each side continuing from its observed state."""
+
+    def __init__(self, client=CLIENT, service=SERVICE):
+        self.sources = {"caller": client, "callee": service}
+        self.states = {"caller": SCREEN, "callee": NOTE}
+        self.cases = {"caller": [], "callee": []}
+        self.order = []
+
+    def add(self, side, call, outcome="committed", applied=True):
+        command, args = call
+        request = dict(
+            command=command,
+            args=dict(args),
+            state=copy.deepcopy(self.states[side]),
+            outcome=outcome,
+        )
+        result = evaluate(self.sources[side], [request])["results"][0]
+        # applied picks, for a lost or definite outcome, what really happened.
+        alternative = result["admissible"][-1 if applied else 0]
+        observed = {"state": json_state(alternative[1]), "effects": alternative[2]}
+        if len(alternative) == 5:
+            observed["reply"] = alternative[4]
+        request["observed"] = observed
+        self.states[side] = observed["state"]
+        self.order.append([side, len(self.cases[side])])
+        self.cases[side].append(request)
+        return self
+
+    def certificates(self):
+        return {
+            side: certify(self.sources[side], cases) if cases else None
+            for side, cases in self.cases.items()
+        }
+
+    def check(self, link=LINK, order=None):
+        certificates = self.certificates()
+        return check_link(
+            self.sources["caller"],
+            self.sources["callee"],
+            link,
+            certificates["caller"],
+            certificates["callee"],
+            self.order if order is None else order,
+        )
+
+
+def reasons(report, kind="mismatches"):
+    return [finding["reason"] for finding in report[kind]]
+
+
+def saved():
+    return (
+        History()
+        .add("caller", SAVE)
+        .add("callee", RENAME)
+        .add("caller", RENAMED)
+    )
+
+
+@unittest.skipUnless(NATIVE, "real pinned Shen runtime required")
+class LinkedHistoryTests(unittest.TestCase):
+    def expect(self, history, verdict, reason=None, **kwargs):
+        report = history.check(**kwargs)
+        self.assertEqual(report["verdict"], verdict, report)
+        if reason:
+            kind = "mismatches" if verdict == "mismatch" else "unresolved"
+            self.assertIn(reason, reasons(report, kind))
+        return report
+
+    def test_interface_allows_by_precondition_and_shows_by_reply(self):
+        calls = [
+            {"command": SAVE[0], "args": SAVE[1]},
+            {"command": RETRY[0], "args": RETRY[1]},
+        ]
+        idle = allowed(CLIENT, SCREEN, calls)
+        self.assertEqual(
+            [c["command"] for c in idle["allowed"]], ["save"], idle
+        )
+        self.assertEqual([c["command"] for c in idle["refused"]], ["retry"])
+        history = History().add("caller", SAVE)
+        saving = allowed(CLIENT, history.states["caller"], calls)
+        self.assertEqual(saving["allowed"], [])
+        shown = evaluate(
+            CLIENT,
+            [{"command": "show", "args": {}, "state": history.states["caller"],
+              "outcome": "committed"}],
+        )["results"][0]["transition"][4]
+        self.assertEqual(
+            shown,
+            [["reply-value", "title", "old"], ["reply-value", "status", "saving"]],
+        )
+        broken = allowed(CLIENT, [], calls[:1])
+        self.assertEqual(broken["unresolved"][0]["error"], "lookup-row-missing")
+        with self.assertRaisesRegex(OperationError, "precondition"):
+            allowed(
+                SERVICE.replace('"request-conflict"', '"precondition"'), NOTE, []
+            )
+
+    def test_a_save_that_lands_matches(self):
+        report = self.expect(saved(), "matches")
+        self.assertEqual(report["assumptions"][0], "sequential-history-v1")
+
+    def test_lost_response_then_retry_matches_without_a_second_commit(self):
+        history = (
+            History()
+            .add("caller", SAVE)
+            .add("callee", RENAME, "unknown")
+            .add("caller", UNSURE)
+            .add("caller", RETRY)
+            .add("callee", RENAME)
+            .add("caller", RENAMED)
+        )
+        self.expect(history, "matches")
+
+    def test_a_service_that_commits_a_retry_again_is_a_duplicate(self):
+        again = SERVICE.replace(
+            '[[named "same" [require "request-conflict"',
+            '[[named "again" [update "note" [argument "id"] "title" [argument "title"]]]\n'
+            '      [named "same" [require "request-conflict"',
+        )
+        self.assertNotEqual(again, SERVICE)
+        history = (
+            History(service=again)
+            .add("caller", SAVE)
+            .add("callee", RENAME, "unknown")
+            .add("caller", UNSURE)
+            .add("caller", RETRY)
+            .add("callee", RENAME)
+            .add("caller", RENAMED)
+        )
+        self.expect(history, "mismatch", "duplicate commit for one request")
+
+    def test_what_the_caller_is_told_must_have_happened(self):
+        changed = History().add("caller", SAVE).add("callee", RENAME)
+        changed.add("caller", ("renamed", {"request": "r", "title": "other"}))
+        self.expect(changed, "mismatch", "response values differ from the invocation")
+
+        refused = History().add("caller", SAVE)
+        refused.add("callee", ("rename", dict(RENAME[1])), "aborted", applied=False)
+        refused.add("caller", RENAMED)
+        self.expect(refused, "mismatch", "response arm differs from what happened")
+
+        nothing = History().add("caller", SAVE).add("caller", RENAMED)
+        self.expect(nothing, "mismatch", "definite response with no invocation")
+
+        guessed = (
+            History()
+            .add("caller", SAVE)
+            .add("callee", RENAME, "unknown")
+            .add("caller", RENAMED)
+        )
+        self.expect(guessed, "unresolved", "definite response to an unobserved outcome")
+
+    def test_invocations_must_come_from_the_declared_request(self):
+        orphan = History().add("callee", RENAME)
+        self.expect(
+            orphan, "mismatch", "invocation no earlier caller request accounts for"
+        )
+        other = History().add("caller", SAVE)
+        other.add("callee", ("rename", dict(RENAME[1], title="not-asked")))
+        self.expect(other, "mismatch", "invocation arguments differ from the request")
+        unlinked = copy.deepcopy(LINK)
+        unlinked["requests"][0]["emit"] = "something-else"
+        self.expect(saved(), "mismatch", "caller effect no link names", link=unlinked)
+
+    def test_missing_observations_leave_the_history_open(self):
+        dropped = History().add("caller", SAVE).add("caller", UNSURE)
+        self.expect(dropped, "unresolved", "request has no observed invocation")
+        unanswered = History().add("caller", SAVE).add("callee", RENAME)
+        self.expect(unanswered, "unresolved", "invocation has no observed response")
+        gap = saved()
+        gap.cases["callee"][0]["state"] = [row("note", "a", title="changed")]
+        gap.cases["callee"][0].pop("observed")
+        self.expect(gap, "unresolved", "no observation to judge")
+        self.expect(History(), "unresolved", "empty history")
+        # An unobserved caller case may have made the request the callee served.
+        unseen = History().add("caller", SAVE).add("callee", RENAME)
+        unseen.cases["caller"][0].pop("observed")
+        self.expect(
+            unseen, "unresolved", "invocation no earlier caller request accounts for"
+        )
+
+    def test_a_case_its_own_model_refuses_is_a_mismatch(self):
+        history = saved()
+        history.cases["callee"][0]["observed"]["reply"] = []
+        self.expect(history, "mismatch", "observation is not admitted by the model")
+
+    def test_order_and_declaration_are_validated(self):
+        history = saved()
+        with self.assertRaisesRegex(OperationError, "exactly once"):
+            history.check(order=history.order[:-1])
+        with self.assertRaisesRegex(OperationError, "certificate order"):
+            history.check(order=[history.order[2], *history.order[:2]])
+        for edit in (
+            lambda d: d["requests"][0]["responses"].pop("info"),
+            lambda d: d["requests"][0]["responses"]["info"].update(
+                args={"title": {"reply": "title"}}
+            ),
+            lambda d: d["requests"][0]["responses"]["info"].update(command="renamed"),
+            lambda d: d["requests"].append(copy.deepcopy(d["requests"][0])),
+        ):
+            declaration = copy.deepcopy(LINK)
+            edit(declaration)
+            with self.assertRaisesRegex(OperationError, "invalid link"):
+                history.check(link=declaration)
+
+    def test_command_line_reports_the_verdict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for verdict, code, history in (
+                ("matches", 0, saved()),
+                ("mismatch", 1, History().add("callee", RENAME)),
+                ("unresolved", 2, History().add("caller", SAVE)),
+            ):
+                payload = Path(tmp) / "history.json"
+                payload.write_text(
+                    json.dumps(
+                        dict(history.certificates(), link=LINK, order=history.order)
+                    )
+                )
+                done = subprocess.run(
+                    [sys.executable, "-m", "capcov", "system", "link",
+                     "--spec", str(FIXTURE / "client.ops"),
+                     "--other", str(FIXTURE / "service.ops"),
+                     "--input", str(payload)],
+                    capture_output=True, text=True, timeout=180,
+                )
+                self.assertEqual(done.returncode, code, done.stderr)
+                self.assertIn(f'"verdict": "{verdict}"', done.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

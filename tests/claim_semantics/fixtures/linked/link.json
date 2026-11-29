@@ -1,0 +1,17 @@
+{
+  "format": "capcov-link-v1",
+  "requests": [
+    {
+      "emit": "rename-requested",
+      "command": "rename",
+      "key": "request",
+      "args": {"id": {"literal": "a"}, "title": {"argument": "title"}},
+      "responses": {
+        "ok": {"command": "renamed", "key": "request", "args": {"title": {"reply": "title"}}},
+        "rejected": {"command": "refused", "key": "request", "args": {"why": {"label": true}}},
+        "aborted": {"command": "failed", "key": "request", "args": {}},
+        "info": {"command": "unsure", "key": "request", "args": {}}
+      }
+    }
+  ]
+}

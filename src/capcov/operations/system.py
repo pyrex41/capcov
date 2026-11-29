@@ -1257,6 +1257,8 @@ def main(argv=None):
             "claims",
             "compare",
             "harness",
+            "allowed",
+            "link",
         ),
     )
     parser.add_argument("--spec", type=Path, required=True)
@@ -1334,6 +1336,28 @@ def main(argv=None):
                     for r in result["evaluation"]["results"]
                 )
             )
+        elif args.mode == "allowed":
+            from .linked import allowed
+
+            if not isinstance(payload, dict) or set(payload) != {"state", "calls"}:
+                raise OperationError("allowed requires state and calls")
+            result = allowed(source, **payload, fuel=args.fuel, timeout=args.timeout)
+            code = 2 if result["unresolved"] else 0
+        elif args.mode == "link":
+            from .linked import check_link
+
+            keys = {"link", "caller", "callee", "order"}
+            if args.other is None or not isinstance(payload, dict) or set(payload) != keys:
+                raise OperationError(
+                    "link requires --other callee specification and link, caller, callee, order"
+                )
+            result = check_link(
+                source,
+                args.other.read_text(),
+                **payload,
+                timeout=args.timeout,
+            )
+            code = {"matches": 0, "mismatch": 1, "unresolved": 2}[result["verdict"]]
         elif args.mode == "recheck":
             result = {"verified": recheck(source, payload, timeout=args.timeout)}
         elif args.mode == "explore":

@@ -28,6 +28,8 @@ capcov system certify --spec model.ops --input requests.json --out certificate.j
 capcov system recheck --spec model.ops --input certificate.json
 capcov system claims --spec model.ops --input certificate.json
 capcov system harness --spec model.ops --input requests.json --adapter ./application-adapter
+capcov system allowed --spec interface.ops --input state-and-calls.json
+capcov system link --spec caller.ops --other callee.ops --input history.json
 ```
 
 `PYTHONPATH=src python -m capcov system ...` and

@@ -87,8 +87,9 @@ An interface needs no new semantics. It is an ordinary system model:
 | What does it **allow** now? | The commands whose precondition holds |
 | What does it **show** now? | The reply of a declared read-only command |
 
-`allowed(model, state, calls)` evaluates each candidate call and returns those
-whose precondition holds. A call rejected by a later `require` is still allowed:
+`allowed(model, state, calls)` (`capcov system allowed`, input
+`{state, calls}`) evaluates each candidate call and returns those whose
+precondition holds. A call whose evaluation fails is `unresolved` (exit 2). A call rejected by a later `require` is still allowed:
 the control was available and the attempt was refused. Because the engine reports
 a false precondition with the label `precondition`, a model that uses that label
 in `require` is refused here.
@@ -102,11 +103,19 @@ controls the application declares.
 
 ## 3. Linked caller and callee histories
 
+    capcov system link --spec caller.ops --other callee.ops --input history.json
+
+The input is `{link, caller, callee, order}`. Exit 0 is `matches`, 1 is
+`mismatch`, 2 is `unresolved` or an operational failure. A runnable synthetic
+pair is under `tests/claim_semantics/fixtures/linked`.
+
 ### Inputs
 
-* two certificates: the caller's model and observations, and the callee's;
+* two certificates, the caller's and the callee's (`null` for a side with no
+  observed case);
 * a link declaration;
-* one total order over both sides' cases.
+* one total order over both sides' cases, `[["caller",0],["callee",0], ...]`,
+  keeping each certificate's own order.
 
 ```json
 {
@@ -116,6 +125,7 @@ controls the application declares.
       "emit": "rename-requested",
       "command": "rename",
       "key": "request",
+      "args": {"id": {"literal": "a"}, "title": {"argument": "title"}},
       "responses": {
         "ok":       {"command": "renamed", "key": "request", "args": {"title": {"reply": "title"}}},
         "rejected": {"command": "refused", "key": "request", "args": {"why": {"label": true}}},
@@ -129,8 +139,12 @@ controls the application declares.
 
 A caller command asks for something by publishing the effect `emit` with the
 request's key as its value. A callee case of `command` whose argument `key` has
-that value is an invocation of the request. The caller learns the result by
-running one of the response commands.
+that value is an invocation of the request. `args` gives every other callee
+argument as a literal or as an argument of the caller command that published the
+request, so the checker knows exactly what was asked. The caller learns the
+result by running one of the response commands, whose arguments are the key and
+the values listed for that arm: the `ok` arm may carry reply values, the
+`rejected` arm the label.
 
 **Choice: the correlation is one declared string.** The R02 intent namespace is
 not implemented, and this does not anticipate it.
@@ -147,14 +161,20 @@ treated as success.
 | a caller effect no link names | undeclared request |
 | invocations of one key with different arguments | a retry changed the request |
 | more than one invocation of one key changed callee state or emitted effects | duplicate commit |
+| invocation arguments other than those declared and asked | the callee did something else |
 | a response command that does not match the latest invocation of its key: wrong arm, wrong value, or no invocation for a definite arm | the caller was told something that did not happen |
 
 | Open (`unresolved`) | Meaning |
 | --- | --- |
 | a request with no observed invocation | lost, or not observed |
-| an invocation with no response | the caller's view was not observed |
+| the latest invocation of a key with no response | the caller's view was not observed |
+| a definite response when the invocation's own outcome is unobserved | the callee observer cannot confirm it |
 | a case without an observation, or with a model error | nothing to judge |
 | a side's state does not continue from its previous case | something else changed it |
+
+A case that cannot be judged is not treated as having done nothing: after an
+unobserved callee invocation a definite response is `unresolved`, and after an
+unobserved caller case a request nothing accounts for is `unresolved`.
 
 `mismatch` dominates `unresolved`, which dominates `matches`. The `info` arm may
 be run whenever the key has been requested, whether or not an invocation was
