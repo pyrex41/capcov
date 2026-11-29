@@ -338,6 +338,27 @@ class NativeSystemTests(unittest.TestCase):
         results = evaluate(WORKSPACE, [good, call])["results"]
         self.assertEqual([r["trace_valid"] for r in results], [True, False])
 
+    def test_model_comparison_reports_a_different_rejection_label(self):
+        # Both models reject, and a v1 outcome admits either label, so the
+        # admissible sets are equal. The decisions are not.
+        other = LEDGER.replace('"insufficient-funds"', '"other-reason"')
+        cases = [
+            transfer(amount="1000", outcome=outcome)
+            for outcome in ("committed", "rejected", "unknown", "aborted")
+        ]
+        differences = compare_models(LEDGER, other, cases)["differences"]
+        self.assertEqual([d["case"] for d in differences], [0, 1, 2, 3])
+        for difference in differences:
+            self.assertEqual(difference["left"], difference["right"])
+            self.assertEqual(
+                difference["decision"],
+                {
+                    "left": ["rejected", "insufficient-funds"],
+                    "right": ["rejected", "other-reason"],
+                },
+            )
+        self.assertEqual(compare_models(LEDGER, LEDGER, cases)["differences"], [])
+
     def test_postcondition_conservation_and_integer_overflow(self):
         mutant = LEDGER.replace(
             '[int-add [lookup "wallet" [argument "to"] "balance"] [argument "amount"]]',

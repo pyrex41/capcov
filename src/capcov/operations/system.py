@@ -838,14 +838,23 @@ def compare_models(left, right, requests, *, fuel=1024, timeout=60):
     b = evaluate(right, requests, fuel=fuel, timeout=timeout)
     differences = []
     for i, (x, y) in enumerate(zip(a["results"], b["results"])):
-        # Admissibility is outcome-sensitive; diagnostics are not observations.
+        # Each model's own decision is compared too: v1 outcomes admit any
+        # rejection label, so equal admissible sets can hide a different one.
+        # Action and trace names are not compared.
+        own = tuple(
+            r["transition"][:2] if r["transition"][0] == "rejected" else ["result"]
+            for r in (x, y)
+        )
+        # Admissibility is outcome-sensitive.
         ax = [r[1:3] for r in x["admissible"]]
         by = [r[1:3] for r in y["admissible"]]
         # The same admissible set under different assumptions is a different
         # answer (spec 4.6); v1 results carry none and compare as before.
         assumed = (x.get("assumptions"), y.get("assumptions"))
-        if ax != by or assumed[0] != assumed[1]:
+        if ax != by or assumed[0] != assumed[1] or own[0] != own[1]:
             difference = {"case": i, "request": requests[i], "left": ax, "right": by}
+            if own[0] != own[1]:
+                difference["decision"] = {"left": own[0], "right": own[1]}
             if assumed != (None, None):
                 difference["assumptions"] = {"left": assumed[0], "right": assumed[1]}
             differences.append(difference)

@@ -211,6 +211,15 @@ separates sending from acknowledgment and exposes repeated delivery attempts
 before acknowledgment. The engine does not guarantee exactly-once delivery,
 network determinism, linearizability, or scheduler completeness.
 
+## Model comparison
+
+`compare` reports a case when the admissible observations differ, the named
+assumptions differ, or the two models decide the command differently: one
+rejects and the other does not, or they reject with different labels. The
+last is listed under `decision`, for every outcome. A v1 outcome admits any
+rejection label, so the admissible sets alone cannot show it. Action and trace
+names are not compared.
+
 ## Application harness and capcov integration
 
 An adapter executable receives one JSON object on stdin:
