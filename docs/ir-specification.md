@@ -868,8 +868,10 @@ Still open:
 1. **Attempt identity.** Assigned as `Inv/step`, or written in the model (a
    stored attempt counter, a message id the real system sends)? The draft
    assigns it; an adapter then needs a mapping from the real identifier.
-2. **Response values.** Not modeled, so "replay returns the original result"
-   is weakened to "same outcome, no state change".
+2. **Response values.** Decided; see
+   [replies and linked models](replies-and-linked-models.md). A command may
+   declare a reply. Replay returning the original result still needs the model
+   to store it.
 3. **At-most-once and in-flight rows.** H3-drained ends in `unsettled_effect`:
    the intended model never redelivers an in-flight row. Is reconciliation
    (query the receiver by intent) part of the intended model, and with what
