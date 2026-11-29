@@ -123,6 +123,16 @@ and S3 (`capcov.vectors`).
 
 ## Capability lenses
 
+Static discovery can also recover configured handlers, callbacks and worker
+edges from source-bound adapter exports. The opt-in
+[environment recovery pass](docs/environment-recovery.md) tracks configuration
+assumptions and provenance, preserves unresolved targets, and feeds the existing
+capability graph and gate. Recovery also exports the existing claims IR for
+Python/Soufflé cross-checks and enrolls Behavior dependencies, qualification
+obligations and mapped Shen scenario searches. It adapts techniques from K. Afonin's *Nock Compilation
+(Subject Knowledge Analysis II)*; it does not require a Nock runtime or claim
+general framework extraction.
+
 The same static-against-runtime reconciliation answers other questions:
 
 | Command | Question it answers | Guide |
@@ -250,6 +260,17 @@ an action that puts `capcov` on `PATH`:
   on what exists and what was exercised. It does not mean the behaviour is
   correct.
 
+## DreamCoder-style program search (experimental fork)
+
+Capcov can learn a new instruction for its own program search. In the runnable example, it starts with Boolean operators and input/output observations for 20 sibling tasks. Several solutions contain the same expression under different field names. Capcov replaces that expression with a function and adds the function to the search language. On a fresh target, the two searches produce these programs (argument names shortened):
+
+```text
+Original language:  guard OR (right AND left)
+Learned language:   invented_000(guard, right, left)
+```
+
+Both pass the target's known examples. The evidence of learning is the new callable definition: it came from sibling solutions, and the target search actually chose it. Capcov also samples programs from the expanded language and uses the resulting synthetic tasks to learn which operators to try early. These two mechanisms motivate the term *DreamCoder-style*. The fork implements one bounded wake/sleep cycle over Boolean programs with a non-neural search policy. [Worked trace, comparison with DreamCoder, and reproduction command](docs/behavioral-synthesis.md#what-makes-this-dreamcoder-style)
+
 ## Shen specifications and typed behavior
 
 This part of capcov is experimental. The checks above do not depend on it.
@@ -286,6 +307,10 @@ v1 claim packs stay the default.
 | [IR specification](docs/ir-specification.md) | The R02 grammar, semantics, rules, fixtures and gates; decided and open questions |
 | [Typed claim authority](docs/typed-claim-authority.md) | Claim packs decided by the Shen type checker, and the recorded checker disagreements |
 | [System specifications](docs/system-specifications.md), [operation specifications](docs/operation-specifications.md) | `capcov system` models and their evidence |
+| [Fork baseline](docs/fork-baseline.md) | Integrated branch, subsystem boundaries, and disposition of the historical branch lines |
+| [Cold rewrite prompts](examples/cold-rewrites/README.md) | A CLI control and three performance-oriented database specialization briefs, with separate correctness and timing protocols |
+| [Rewrite evaluation pilot](experiments/rewrite-snapshot/README.md) | Replay a Python → JavaScript snapshot-service rewrite; compare ordinary and counterexample-informed repairs (experimental, not a release gate) |
+| [Behavioral induction eval](experiments/semantic-learning/llm/README.md) | Replay an executable hypothesis learned from traces; separate proposal quality, selector judgments, and checked behavior |
 | [Reasoning workbench](docs/reasoning-workbench.md) | `capcov reason`: interfaces, the verification loop, proof and execution boundaries |
 | [Adapters and induction](docs/adapters-and-induction.md), [loop induction](docs/loop-induction.md), [snapshot completion](docs/snapshot-completion.md) | The proof rules behind the workbench |
 | [Validation reports](docs/validation/) | Pinned full-gate runs, one file per revision run |
@@ -307,6 +332,33 @@ API candidates with provenance and unresolved findings. Imported findings never
 supply passing runtime evidence or inferred CRUD coverage.
 
 ## Contributing
+
+## Behavioral rule mining
+
+`capcov learn` mines bounded, source-linked rules from observations that already
+exist in a capability or replay artifact. It is useful for turning repeated
+incumbent behavior into explicit probes and for comparing a candidate against
+the incumbent across held-out operations.
+
+```sh
+capcov learn observations.json --out behavioral-learning.json
+capcov learn evaluate observations.json --holdout-mod 5 --out evaluation.json
+```
+
+For example, observations `!a -> a` and `!b -> b` produce a rule whose shared
+prefix is `!`, whose two supporting suffixes are `a` and `b`, and whose proposed
+probe is the unobserved input `!`. An observed `!c -> different` is retained as
+an exception. The evaluator keeps training and holdout operations disjoint,
+reports rule support separately from candidate match or mismatch, and retains
+`unknown` when the candidate has no observation. It never executes source or
+turns an unobserved result into a pass.
+
+The output is evidence for selecting the next check. It is not a behavioral
+proof or a product requirement. Use an independent oracle or an accepted
+contract before promoting a mined rule to an assertion.
+
+See [the behavioral-learning guide](docs/behavioral-learning.md) and the
+[verification-triage skill](skills/verification-triage/SKILL.md).
 
 See [CONTRIBUTING.md](https://github.com/millstonehq/capcov/blob/main/CONTRIBUTING.md).
 Tests use synthetic fixtures only: no private source, real data or credentials.
