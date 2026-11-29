@@ -249,6 +249,43 @@ class LinkedHistoryTests(unittest.TestCase):
         )
         self.assertEqual(report["mismatches"], [])
 
+    def test_after_an_unseen_request_a_disagreement_is_open(self):
+        history = (
+            History()
+            .add("caller", SAVE)
+            .add("callee", RENAME, "aborted", applied=False)
+            .add("caller", ("failed", {"request": "r"}))
+            .add("caller", RETRY)
+            .add("caller", RENAMED)
+        )
+        # The retry was made but not observed, and its invocation not recorded.
+        history.cases["caller"][2].pop("observed")
+        report = history.check()
+        self.assertEqual(report["mismatches"], [], report)
+        self.assertIn(
+            "response arm differs from what happened", reasons(report, "unresolved")
+        )
+
+    def test_a_response_to_a_request_never_made(self):
+        stray = ("unsure", {"request": ""})
+        history = History().add("caller", stray)
+        self.expect(history, "mismatch", "response to a request never made")
+        unseen = History().add("caller", SAVE).add("caller", ("unsure", {"request": "r"}))
+        unseen.cases["caller"][0].pop("observed")
+        self.expect(unseen, "unresolved", "response to a request never made")
+
+    def test_both_models_are_judged_even_without_cases(self):
+        history = History().add("caller", SAVE)
+        for service in (
+            '[system "x"]',
+            SERVICE.replace('[exists "receipt" [argument "request"]]\n   [reply',
+                            '[exists "absent" [argument "request"]]\n   [reply'),
+        ):
+            self.assertNotEqual(service, SERVICE)
+            history.sources["callee"] = service
+            with self.assertRaises(OperationError):
+                history.check()
+
     def test_a_refusal_carries_its_label(self):
         def refused(why):
             # The service refuses an empty title; the caller must hear why.

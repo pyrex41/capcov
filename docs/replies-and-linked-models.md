@@ -181,7 +181,16 @@ Only a response the caller's observation shows was run is judged: one its model
 refused or that aborted told it nothing, and one with an unknown outcome counts
 only if it visibly changed something.
 
-The link is validated against both models first: command names, exact argument
+After an unobserved caller case, or a break in either side's state, the same
+request may have been made and served unseen. A wrong arm, wrong value or second
+response is then `unresolved` until both a request and an invocation of the key
+are observed again. A delivery the callee commits twice with only one recorded
+is not detectable this way: the checker assumes every invocation of an observed
+request that matters is in the certificate, and reports a disagreement with the
+latest recorded one as `mismatch`.
+
+Both models must pass Shen's construction judgment, including a side with no
+case. The link is validated against both models first: command names, exact argument
 lists, published kinds and reply value names.
 
 A case that cannot be judged is not treated as having done nothing: after an

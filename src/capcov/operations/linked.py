@@ -12,7 +12,8 @@ import copy
 from capcov.claims.spec.parser import parse, Symbol
 
 from . import OperationError, _sha
-from .system import _term, digest, evaluate, recheck, wire_state
+from .native import invoke
+from .system import SYSTEM_LIBRARIES, _term, digest, evaluate, recheck, wire_state
 
 ARMS = ("ok", "rejected", "aborted", "info")
 V1_ARM = {
@@ -174,6 +175,19 @@ def _signatures(source):
     return signatures
 
 
+def _typecheck(source, timeout):
+    """Shen's construction judgment, for a side that may have no case to run."""
+    valid, _ = invoke(
+        f"(let M {_term(source)} [(caps.typechecks? M)])",
+        SYSTEM_LIBRARIES,
+        timeout=timeout,
+    )
+    if valid != [True]:
+        raise OperationError(
+            "native system rejected input: schema, scope or construction judgment failed"
+        )
+
+
 def _against_models(emits, caller, callee):
     """A declaration naming what a model lacks would read as a bad history."""
 
@@ -235,8 +249,8 @@ def check_link(
         ("caller", caller_source, caller),
         ("callee", callee_source, callee),
     ):
-        _term(source)
         if certificate is None:
+            _typecheck(source, timeout)
             certificate = {"requests": [], "evaluation": {"results": []}, "sha256": None}
         else:
             recheck(source, certificate, timeout=timeout)
@@ -265,6 +279,7 @@ def check_link(
     assumptions = ["sequential-history-v1", "declared-initial-state-v1"]
     initial = {"caller": None, "callee": None}
     unseen_requests = False  # a caller case whose effects were not observed
+    gap = -1  # the last event after which something may have happened unseen
 
     for event, (side, index) in enumerate(order):
         if index <= last[side]:
@@ -286,6 +301,7 @@ def check_link(
             states[side] is None or wire_state(request["state"]) != states[side]
         ):
             found(unresolved, "state does not continue from the previous case")
+            gap = event
         states[side] = None if observed is None else wire_state(observed["state"])
         command, args = request["command"], request["args"]
         judged = None
@@ -299,6 +315,7 @@ def check_link(
             # must not turn a later truthful step into a mismatch.
             if side == "caller":
                 unseen_requests = True
+                gap = event
             elif command in commands:
                 key = (command, args.get(commands[command]["key"]))
                 invoked.setdefault(key, []).append(
@@ -372,10 +389,15 @@ def check_link(
                     "response to a request never made",
                 )
                 continue
-            if set(args) != {response["key"]}.union(response["args"]):
-                found(mismatches, "response arguments differ from the declaration")
             if arm != "info":
                 denies = arm in ("rejected", "aborted")
+                # The request may have been made again, and served, unseen: only
+                # a request and an invocation both seen since the last gap can
+                # contradict what the caller was told.
+                doubt = latest is not None and (
+                    min(asked[key][-1]["event"], latest["event"]) < gap
+                )
+                against = unresolved if doubt else mismatches
                 if denies and any(i["changed"] for i in attempts):
                     found(mismatches, "response denies an earlier commit")
                 elif denies and any(i["changed"] is None for i in attempts):
@@ -385,10 +407,10 @@ def check_link(
                 elif latest["arm"] == "info":
                     found(unresolved, "definite response to an unobserved outcome")
                 elif latest["arm"] != arm:
-                    found(mismatches, "response arm differs from what happened")
+                    found(against, "response arm differs from what happened")
                 else:
                     if latest["told"]:
-                        found(mismatches, "a second response to one invocation")
+                        found(against, "a second response to one invocation")
                     latest["told"] = True
                     wanted = {response["key"]: key[1]}
                     values = {
@@ -403,7 +425,7 @@ def check_link(
                             else values.get(value["reply"])
                         )
                     if args != wanted:
-                        found(mismatches, "response values differ from the invocation")
+                        found(against, "response values differ from the invocation")
             if latest is not None:
                 latest["answered"] = True
         for effect in effects:
