@@ -123,6 +123,11 @@ accepts the conclusion's head tag today; `—` means the conclusion has no tag
 | `caps-values` | `[] : caps-values` | — | — | 244 | — |
 | `caps-values` | `(cons X Xs) : caps-values` | `X : caps-value`; `Xs : caps-values` | — | 247 | — |
 | `caps-system-assuming` | `[system N As Ts Cs Ps] : caps-system-shape` | `N : string`; `As : (list string)`; `Ts : caps-tables`; `Cs : caps-commands`; `Ps : caps-invariants` | — | 254 | yes |
+| `caps-reply-part` | `[reply-value N X] : caps-reply-part` | `N : string`; `X : caps-expr` | — | 261 | yes |
+| `caps-reply-part` | `[reply-rows N T P Fs] : caps-reply-part` | `N : string`; `T : string`; `P : caps-pred`; `Fs : caps-fields` | — | 264 | yes |
+| `caps-reply-parts` | `[] : caps-reply-parts` | — | — | 268 | — |
+| `caps-reply-parts` | `(cons X Xs) : caps-reply-parts` | `X : caps-reply-part`; `Xs : caps-reply-parts` | — | 271 | — |
+| `caps-command-replying` | `[command N Args Pre As Post [reply \| Rs]] : caps-command` | `N : string`; `Args : (list string)`; `Pre : caps-pred`; `As : caps-actions`; `Post : caps-pred`; `Rs : caps-reply-parts` | — | 276 | yes |
 <!-- END GENERATED ir-constructors -->
 
 A command runs its actions as one transaction (`caps.run`,

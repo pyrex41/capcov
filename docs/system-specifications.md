@@ -117,6 +117,9 @@ with `[before [sum-field "wallet" "balance"]]`. Its explicit transfer record
 implements idempotency and rejects a reused request ID with different arguments.
 The engine supplies neither hidden deduplication nor hidden authorization.
 
+A command may also declare a reply, what it returns to its caller; see
+[replies and linked models](replies-and-linked-models.md).
+
 ## Judgments and guarantees
 
 Shen's actual datatype checker judges expression, predicate, action, schema,

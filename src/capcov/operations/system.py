@@ -23,7 +23,7 @@ from .process import run as run_process
 
 SYSTEM_LIBRARIES = ("kernel.shen", "system.shen", "system-types.shen")
 SYSTEM_TAGS = frozenset(
-    "system table foreign command literal argument row-key row-field lookup yes no equal negate both either exists some-row every-row insert update remove publish require choose for-each named column text int32 enum int-add int-sub less-than before count-rows sum-field".split()
+    "system table foreign command literal argument row-key row-field lookup yes no equal negate both either exists some-row every-row insert update remove publish require choose for-each named column text int32 enum int-add int-sub less-than before count-rows sum-field reply reply-value reply-rows".split()
 )
 # R02 PR 1: tags a request carries outside the model, in its outcome (the
 # capcov.faults alphabet) and in observed effect records
@@ -240,6 +240,55 @@ def _fails(request):
     return isinstance(outcome, list) and bool(outcome) and outcome[0] == "fail"
 
 
+def _reply_term(parts):
+    """An observed reply, in the shape of a result's fifth element."""
+    if not isinstance(parts, list) or len(parts) > 16:
+        raise OperationError("reply must be a list of at most 16 parts")
+
+    def record(value):
+        if (
+            not isinstance(value, list)
+            or len(value) != 2
+            or not isinstance(value[1], list)
+            or len(value[1]) > 64
+            or any(not isinstance(f, list) or len(f) != 2 for f in value[1])
+        ):
+            raise OperationError("reply record requires a key and field pairs")
+        fields = " ".join(
+            "[" + _string(name) + " " + _string(v) + "]" for name, v in value[1]
+        )
+        return "[" + _string(value[0]) + " [" + fields + "]]"
+
+    terms = []
+    for part in parts:
+        if not isinstance(part, list) or len(part) != 3:
+            raise OperationError("reply part requires a kind, a name and a value")
+        kind, name, value = part
+        if kind == "reply-value":
+            body = _string(value)
+        elif kind == "reply-rows" and isinstance(value, list) and len(value) <= 256:
+            body = "[" + " ".join(record(r) for r in value) + "]"
+        else:
+            raise OperationError("unsupported reply part")
+        terms.append("[" + kind + " " + _string(name) + " " + body + "]")
+    return "[" + " ".join(terms) + "]"
+
+
+def reply_commands(source):
+    """Names of the commands that declare a reply."""
+    _term(source)
+    found, pending = set(), list(parse(source, "<system>"))
+    while pending:
+        value = pending.pop().value
+        if not isinstance(value, tuple):
+            continue
+        head = value[0].value if value else None
+        if isinstance(head, Symbol) and head.text == "command" and len(value) == 7:
+            found.add(value[1].value)
+        pending.extend(value)
+    return found
+
+
 def _request(request, fuel):
     if not isinstance(request, dict) or set(request) - {
         "command",
@@ -265,13 +314,15 @@ def _request(request, fuel):
     observed = "not-requested"
     if "observed" in request:
         obs = request["observed"]
-        if not isinstance(obs, dict) or set(obs) != {"state", "effects"}:
+        if not isinstance(obs, dict) or set(obs) - {"reply"} != {"state", "effects"}:
             raise OperationError("observation requires state and effects")
         observed = (
-            "(caps.accepts? Alternatives "
+            ("(caps.accepts-reply? " if "reply" in obs else "(caps.accepts? ")
+            + "Alternatives "
             + _state(obs["state"])
             + " "
             + _effect_terms(obs["effects"], identified=invocation is not None)
+            + (" " + _reply_term(obs["reply"]) if "reply" in obs else "")
             + ")"
         )
     trace = "not-requested"
@@ -296,7 +347,7 @@ def _request(request, fuel):
                 + "]"
             )
         trace = (
-            "(= R [result "
+            "(caps.traced? R [result "
             + _state(t["state"])
             + " "
             + _effect_terms(t["effects"], identified=False)
@@ -505,9 +556,9 @@ def verify_effects(before, result, invocation=None):
     ):
         if transition[0] == "rejected":
             continue
-        if len(transition) != 4 or transition[0] != "result":
+        if len(transition) not in (4, 5) or transition[0] != "result":
             raise OperationError("invalid transition")
-        _, after, effects, trace = transition
+        _, after, effects, trace = transition[:4]
         # Index 0 is the model's own run (caps.run), whose effects are always
         # logical; only the admissible alternatives carry records.
         if invocation is not None and index > 0:
@@ -948,10 +999,10 @@ def compare_models(left, right, requests, *, fuel=1024, timeout=60):
         # The slice is a rejection's label, or a commit's state and effects: a
         # request outcome that admits only the pre-state, or nothing, would
         # otherwise hide them.
-        own = tuple(r["transition"][:3] for r in (x, y))
+        own = tuple(r["transition"][:3] + r["transition"][4:] for r in (x, y))
         # Admissibility is outcome-sensitive.
-        ax = [r[1:3] for r in x["admissible"]]
-        by = [r[1:3] for r in y["admissible"]]
+        ax = [r[1:3] + r[4:] for r in x["admissible"]]
+        by = [r[1:3] + r[4:] for r in y["admissible"]]
         # The same admissible set under different assumptions is a different
         # answer (spec 4.6); v1 results carry none and compare as before.
         assumed = (x.get("assumptions"), y.get("assumptions"))
@@ -1114,6 +1165,13 @@ def run_adapter(
                 "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
             )
         sent = modelled = requests
+        replying = reply_commands(source)
+        if any(
+            isinstance(r, dict) and str(r.get("command")) in replying for r in requests
+        ):
+            raise OperationError(
+                "capcov-system-adapter-v1 observes no reply; use protocol 2"
+            )
     # The model and every request are validated before the adapter runs.
     checked = evaluate(
         source, modelled, fuel=fuel, timeout=timeout, case_errors=case_errors
@@ -1145,7 +1203,8 @@ def run_adapter(
             observation = json.loads(stdout)
         except ValueError as exc:
             raise OperationError("adapter returned invalid JSON") from exc
-        if not isinstance(observation, dict) or set(observation) != expected:
+        optional = {"reply"} if protocol == 2 else set()
+        if not isinstance(observation, dict) or set(observation) - optional != expected:
             raise OperationError(
                 "adapter response requires " + ", ".join(sorted(expected))
             )

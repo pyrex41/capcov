@@ -15,14 +15,14 @@ or another service. A *callee* is whatever it calls.
 A command may declare a reply as a sixth part:
 
 ```text
-[command N Args Pre Actions Post [reply Parts]]
+[command N Args Pre Actions Post [reply Part ...]]
 ```
 
 A part is one of:
 
 ```text
-[value Name Expr]                        one named value
-[rows Name Table Pred [[Field Expr] ...]]  one record per selected row
+[reply-value Name Expr]                          one named value
+[reply-rows Name Table Pred [[Field Expr] ...]]  one record per selected row
 ```
 
 **Choice: a separate command part, not an action.** Whether a command replies is
@@ -34,16 +34,16 @@ invariants and the postcondition have all passed. `[before X]` is allowed, so a
 command can return a previous value. A rejected command has no reply; its label
 is what the caller gets.
 
-**Choice: `rows` records are ordered by the UTF-8 bytes of the row key**, not by
+**Choice: `reply-rows` records are ordered by the UTF-8 bytes of the row key**, not by
 state order. State order is observable elsewhere in the model, but a target
 store need not reproduce it, and a reply is where that would hurt most. Within a
-`rows` part, `[row-key]` and `[row-field F]` refer to the current row. Part names
+`reply-rows` part, `[row-key]` and `[row-field F]` refer to the current row. Part names
 are unique in a command. A reply holds at most 16 parts and a record at most 64
 fields.
 
 Values are strings, as everywhere in the model. There are no nulls, numbers or
 nested records. A missing optional value is expressed with a separate part or a
-`rows` part that selects nothing.
+`reply-rows` part that selects nothing.
 
 ### Results and admissibility
 
@@ -51,7 +51,7 @@ Only a command with a reply has a longer result:
 
 ```text
 [result State Effects Trace Reply]
-Reply = [["value" Name V] | ["rows" Name [[Key [[Field V] ...]] ...]] ...]
+Reply = [["reply-value", Name, V] | ["reply-rows", Name, [[Key, [[Field, V] ...]] ...]] ...]
 ```
 
 | Outcome | Reply in the admissible alternative |
@@ -168,7 +168,7 @@ Shen's. The rules above are plain host code over those results.
 * **Histories are sequential.** The order is total and supplied by whoever
   recorded the history; the checker does not establish it. Concurrent caller
   histories belong to roadmap R17.
-* A response can carry `value` reply parts into caller arguments, not `rows`
+* A response can carry `value` reply parts into caller arguments, not `reply-rows`
   parts: command arguments are single strings.
 * Delivery, outbox and operation semantics remain R02 PRs 2 to 5.
 * A certificate is reproducible, not authenticated, and the checker cannot tell

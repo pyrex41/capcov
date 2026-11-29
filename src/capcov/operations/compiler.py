@@ -26,7 +26,15 @@ def model(source):
             else v
         )
 
-    return data(parse(source)[0])
+    result = data(parse(source)[0])
+    commands = result[-2] if isinstance(result, list) and len(result) > 3 else []
+    if any(
+        isinstance(c, list) and c[:1] == ["command"] and len(c) != 6 for c in commands
+    ):
+        raise OperationError(
+            "proof and analysis front ends do not support a command with a reply"
+        )
+    return result
 
 
 def formula(p):
