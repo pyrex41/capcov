@@ -478,6 +478,65 @@ class NativeSystemTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertIn("model_errors", result.stdout)
 
+    def test_adapter_v2_reports_its_outcome_and_the_label_is_checked(self):
+        # The adapter answers from a table the test writes; it refuses a
+        # request that carries an expected outcome.
+        script = (
+            "import json,sys\n"
+            "m=json.load(sys.stdin)\n"
+            "r=m['request']\n"
+            "assert m['protocol']=='capcov-system-adapter-v2'\n"
+            "assert set(r)=={'command','args','state','fault'}\n"
+            "print(json.dumps({'outcome':json.loads(sys.argv[1])[r['fault']],"
+            "'state':r['state'],'effects':[]}))\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = Path(tmp) / "adapter.py"
+            adapter.write_text(script)
+            base = transfer(amount="1000")
+            del base["outcome"]
+            cases = [dict(base, fault=f) for f in ("none", "abort", "lose-outcome")]
+
+            def run(none, abort=["fail", ["aborted"]], lost=["info"], requests=cases):
+                answers = {"none": none, "abort": abort, "lose-outcome": lost}
+                return run_adapter(
+                    LEDGER,
+                    requests,
+                    [sys.executable, str(adapter), json.dumps(answers)],
+                    protocol=2,
+                )
+
+            right = run(["fail", ["rejected", "insufficient-funds"]])
+            self.assertTrue(right["matches"])
+            self.assertEqual(right["faults"], ["none", "abort", "lose-outcome"])
+            self.assertTrue(recheck(LEDGER, right["certificate"]))
+            self.assertIn(
+                "definite-fail-v1:adapter:" + digest(right["adapter"]),
+                right["certificate"]["evaluation"]["results"][0]["assumptions"],
+            )
+            for wrong in (["fail", ["rejected", "other-reason"]], ["ok"]):
+                report = run(wrong)
+                self.assertFalse(report["matches"], wrong)
+                self.assertEqual(
+                    [
+                        r["observed_matches"]
+                        for r in report["certificate"]["evaluation"]["results"]
+                    ],
+                    [False, True, True],
+                )
+            # A target cannot hide behind an outcome the fault does not allow.
+            for kwargs in (
+                {"none": ["info"]},
+                {"none": ["fail", ["aborted"]]},
+                {"none": "rejected"},
+                {"none": ["ok"], "abort": ["ok"], "requests": cases[1:2]},
+                {"none": ["ok"], "lost": ["ok"], "requests": cases[2:]},
+            ):
+                with self.assertRaisesRegex(OperationError, "not allowed"):
+                    run(**kwargs)
+            with self.assertRaisesRegex(OperationError, "cases take"):
+                run(["ok"], requests=[transfer()])
+
     def test_adapter_identity_binds_declared_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             parts = Path(tmp) / "parts"

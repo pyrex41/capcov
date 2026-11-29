@@ -36,6 +36,14 @@ V1_OUTCOMES = ("committed", "rejected", "aborted", "unknown")
 # request API forces outcomes, so the request itself is the classifier.
 DEFINITE_FAIL = "definite-fail-v1:request"
 MAX_ARTIFACT_FILES = 10000
+# capcov-system-adapter-v2: the outcome kinds a target may report under each
+# fault the harness asks it to apply. Without this a target could report "info"
+# or "aborted" for anything and admit an unchanged state.
+FAULT_OUTCOMES = {
+    "none": ("ok", "rejected"),
+    "abort": ("aborted",),
+    "lose-outcome": ("info",),
+}
 # Runtime errors of one command's evaluation, by the exact message the Shen
 # libraries raise. Only these become an error row under case_errors; anything
 # else (bad argument names, undeclared command, invalid initial state, a
@@ -991,11 +999,69 @@ def _adapter_identity(command, artifacts):
     return identity
 
 
-def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=60):
+def _fault_case(case):
+    """A v2 case: what to run and which fault to apply, never what to expect."""
+    if (
+        not isinstance(case, dict)
+        or not {"command", "args", "state"} <= set(case)
+        or set(case) - {"command", "args", "state", "fault"}
+    ):
+        raise OperationError(
+            "capcov-system-adapter-v2 cases take command, args, state and optional fault"
+        )
+    fault = case.get("fault", "none")
+    if not isinstance(fault, str) or fault not in FAULT_OUTCOMES:
+        raise OperationError("fault must be one of " + ", ".join(FAULT_OUTCOMES))
+    return {
+        "command": case["command"],
+        "args": case["args"],
+        "state": case["state"],
+        "fault": fault,
+    }
+
+
+def _reported_outcome(outcome, fault):
+    """The target's outcome, held to what the applied fault allows."""
+    kind = None
+    if outcome in (["ok"], ["info"], ["fail", ["aborted"]]):
+        kind = outcome[-1] if outcome[0] != "fail" else "aborted"
+    elif (
+        isinstance(outcome, list)
+        and len(outcome) == 2
+        and outcome[0] == "fail"
+        and isinstance(outcome[1], list)
+        and len(outcome[1]) == 2
+        and outcome[1][0] == "rejected"
+        and isinstance(outcome[1][1], str)
+        and outcome[1][1]
+    ):
+        kind = "rejected"
+    if kind not in FAULT_OUTCOMES[fault]:
+        raise OperationError(
+            f"adapter outcome is not allowed under fault {fault!r}: "
+            f"expected {' or '.join(FAULT_OUTCOMES[fault])}"
+        )
+    return outcome
+
+
+def run_adapter(
+    source,
+    requests,
+    command,
+    *,
+    protocol=1,
+    artifacts=(),
+    fuel=1024,
+    timeout=60,
+):
     """Drive a caller-selected JSON adapter; compare its observations in Shen.
 
     Each process receives one case including the initial state. The adapter is
     responsible for resetting/abstracting the target; no isolation is inferred.
+
+    Protocol 1 sends the request with its forced outcome and observes state and
+    effects, so a rejection label is not checked. Protocol 2 sends no outcome:
+    the adapter reports it, and Shen checks it, label included.
     """
     if (
         not isinstance(command, list)
@@ -1003,28 +1069,44 @@ def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=6
         or not all(isinstance(x, str) for x in command)
     ):
         raise OperationError("adapter requires an executable argument vector")
-    if any("observed" in r or "trace" in r for r in requests):
-        raise OperationError("adapter requests cannot prepopulate observations")
-    if any(isinstance(r, dict) and bridged(r) for r in requests):
-        raise OperationError(
-            "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
-        )
+    if protocol not in (1, 2):
+        raise OperationError("adapter protocol must be 1 or 2")
+    if not isinstance(requests, list):
+        raise OperationError("adapter requires a list of requests")
+    if protocol == 2:
+        sent = [_fault_case(r) for r in requests]
+        # The model run does not depend on the outcome; any valid one validates.
+        modelled = [
+            {k: v for k, v in dict(r, outcome=["ok"]).items() if k != "fault"}
+            for r in sent
+        ]
+    else:
+        if any("observed" in r or "trace" in r for r in requests):
+            raise OperationError("adapter requests cannot prepopulate observations")
+        if any(isinstance(r, dict) and bridged(r) for r in requests):
+            raise OperationError(
+                "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
+            )
+        sent = modelled = requests
     # The model and every request are validated before the adapter runs. A
     # request the model cannot evaluate is still sent to the adapter and is
     # reported unresolved, instead of ending the run.
     checked = evaluate(
-        source, requests, fuel=fuel, timeout=timeout, case_errors=True
+        source, modelled, fuel=fuel, timeout=timeout, case_errors=True
     )["results"]
     errors = [
         {"case": i, "error": r["error"]} for i, r in enumerate(checked) if "error" in r
     ]
     identity = _adapter_identity(command, artifacts)
+    # Under protocol 2 the adapter is what classifies a fail outcome.
+    classifier = "adapter:" + digest(identity) if protocol == 2 else None
+    expected = {"state", "effects"} | ({"outcome"} if protocol == 2 else set())
     observed = []
-    for request in requests:
+    for request in sent:
         code, stdout, stderr = run_process(
             command,
             input_bytes=canonical(
-                {"protocol": "capcov-system-adapter-v1", "request": request}
+                {"protocol": f"capcov-system-adapter-v{protocol}", "request": request}
             ).encode(),
             timeout=timeout,
             max_output=MAX_BYTES,
@@ -1035,16 +1117,24 @@ def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=6
             observation = json.loads(stdout)
         except ValueError as exc:
             raise OperationError("adapter returned invalid JSON") from exc
-        if not isinstance(observation, dict) or set(observation) != {
-            "state",
-            "effects",
-        }:
-            raise OperationError("adapter response requires state and effects")
+        if not isinstance(observation, dict) or set(observation) != expected:
+            raise OperationError(
+                "adapter response requires " + ", ".join(sorted(expected))
+            )
+        if protocol == 2:
+            outcome = _reported_outcome(observation.pop("outcome"), request["fault"])
+            request = {k: v for k, v in request.items() if k != "fault"}
+            request["outcome"] = outcome
         observed.append(dict(request, observed=observation))
     if _adapter_identity(command, artifacts) != identity:
         raise OperationError("adapter changed during harness run")
     certificate = certify(
-        source, observed, fuel=fuel, timeout=timeout, case_errors=bool(errors)
+        source,
+        observed,
+        fuel=fuel,
+        timeout=timeout,
+        case_errors=bool(errors),
+        classifier=classifier,
     )
     report = {
         "format": "capcov-system-harness-v1",
@@ -1054,6 +1144,10 @@ def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=6
             r["observed_matches"] is True for r in certificate["evaluation"]["results"]
         ),
     }
+    if protocol == 2:
+        # The certificate holds the reported outcomes; keep what was applied.
+        report["protocol"] = "capcov-system-adapter-v2"
+        report["faults"] = [r["fault"] for r in sent]
     if errors:
         report["model_errors"] = errors
     return report
@@ -1082,6 +1176,13 @@ def main(argv=None):
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--other", type=Path)
     parser.add_argument("--adapter", nargs="+")
+    parser.add_argument(
+        "--adapter-protocol",
+        type=int,
+        choices=(1, 2),
+        default=1,
+        help="harness: 2 has the adapter report its outcome, label included",
+    )
     parser.add_argument(
         "--adapter-artifact",
         action="append",
@@ -1122,6 +1223,7 @@ def main(argv=None):
                 source,
                 payload,
                 args.adapter,
+                protocol=args.adapter_protocol,
                 artifacts=args.adapter_artifact,
                 fuel=args.fuel,
                 timeout=args.timeout,

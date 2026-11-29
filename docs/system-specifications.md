@@ -244,6 +244,30 @@ certificate, and the report lists it under `model_errors` with `matches` false
 and exit code 2. The model has no admissible alternative for such a request, so
 the target's behaviour on it is recorded and not judged.
 
+Protocol 1 does not check rejection labels: it sends the forced outcome and
+observes only state and effects, and a v1 `rejected` request admits any label.
+
+### `capcov-system-adapter-v2`
+
+Select it with `--adapter-protocol 2` (`protocol=2`). A case is
+`{command,args,state}` with an optional `fault`, and carries no outcome, so the
+adapter is not told what to expect. It receives
+`{"protocol":"capcov-system-adapter-v2","request":{command,args,state,fault}}`
+and returns exactly `{outcome,state,effects}`, the outcome in the R02 alphabet:
+
+| `fault` | The adapter must | Allowed `outcome` |
+| --- | --- | --- |
+| `none` (default) | run the command | `["ok"]`, `["fail",["rejected",Label]]` |
+| `abort` | make it fail with nothing committed | `["fail",["aborted"]]` |
+| `lose-outcome` | run it without learning the result | `["info"]` |
+
+Any other outcome is an operational failure (exit 2). Shen then judges the
+observation under the reported outcome, so a wrong label, or success where the
+model rejects, is a mismatch. The certificate's results carry assumptions,
+with a `fail` outcome conditional on
+`definite-fail-v1:adapter:<adapter identity digest>`. The harness cannot tell
+whether the adapter really applied a fault.
+
 The harness records executable and file-argument digests and returns a certificate
 binding normalized observations. Name everything else the adapter depends on with
 `--adapter-artifact PATH` (repeatable; a file or a directory, hashed by content).
