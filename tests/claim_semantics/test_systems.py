@@ -418,6 +418,43 @@ class NativeSystemTests(unittest.TestCase):
                 ]
             )
 
+    def test_adapter_identity_binds_declared_artifacts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parts = Path(tmp) / "parts"
+            parts.mkdir()
+            dependency = parts / "dependency.txt"
+            dependency.write_text("one")
+            adapter = Path(tmp) / "adapter.py"
+            adapter.write_text(
+                'import json,sys\nr=json.load(sys.stdin)["request"]\nprint(json.dumps({"state":r["state"],"effects":[]}))\n'
+            )
+            call = req("close", {"actor": "a", "id": "i"}, ITEMS, "aborted")
+            command = [sys.executable, str(adapter)]
+
+            def identity(artifacts):
+                return run_adapter(
+                    WORKSPACE, [call], command, artifacts=artifacts
+                )["adapter"]
+
+            declared = {name: identity([name]) for name in (str(parts), str(dependency))}
+            self.assertNotIn("artifacts", identity(()))
+            dependency.write_text("two")
+            for name, before in declared.items():
+                self.assertNotEqual(identity([name]), before)
+            with self.assertRaisesRegex(OperationError, "not a file or directory"):
+                identity([str(parts / "absent")])
+            (parts / "link").symlink_to(dependency)
+            with self.assertRaisesRegex(OperationError, "link"):
+                identity([str(parts)])
+            (parts / "link").unlink()
+            # An artifact the run itself changes refuses the whole run.
+            adapter.write_text(
+                adapter.read_text()
+                + f'open({str(dependency)!r},"a").write("changed")\n'
+            )
+            with self.assertRaisesRegex(OperationError, "changed during"):
+                identity([str(parts)])
+
     def test_cli_returns_nonzero_on_disagreement(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "requests.json"

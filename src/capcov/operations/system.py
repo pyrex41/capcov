@@ -35,6 +35,7 @@ V1_OUTCOMES = ("committed", "rejected", "aborted", "unknown")
 # The assumption a result carries when its request names a fail outcome: the
 # request API forces outcomes, so the request itself is the classifier.
 DEFINITE_FAIL = "definite-fail-v1:request"
+MAX_ARTIFACT_FILES = 10000
 
 
 def canonical(value):
@@ -867,7 +868,47 @@ def compare_models(left, right, requests, *, fuel=1024, timeout=60):
     }
 
 
-def run_adapter(source, requests, command, *, fuel=1024, timeout=60):
+def _artifact_digest(path):
+    """Content digest of a declared file, or of every file under a directory.
+
+    Symbolic links and special files are refused: their content is not what
+    the name says it is.
+    """
+    root = Path(path)
+    if root.is_symlink() or not (root.is_file() or root.is_dir()):
+        raise OperationError(f"adapter artifact is not a file or directory: {path}")
+    if root.is_file():
+        return _sha(root.read_bytes())
+    files = {}
+    for entry in sorted(root.rglob("*")):
+        if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+            raise OperationError(f"adapter artifact contains a link or special file: {entry}")
+        if entry.is_file():
+            if len(files) >= MAX_ARTIFACT_FILES:
+                raise OperationError("adapter artifact directory has too many files")
+            files[entry.relative_to(root).as_posix()] = _sha(entry.read_bytes())
+    return digest(files)
+
+
+def _adapter_identity(command, artifacts):
+    executable = shutil.which(command[0])
+    if executable is None:
+        raise OperationError("adapter executable unavailable")
+    identity = {
+        "command": command,
+        "executable_sha256": _sha(Path(executable).read_bytes()),
+        "file_arguments": {
+            str(i): _sha(Path(p).read_bytes())
+            for i, p in enumerate(command[1:], 1)
+            if Path(p).is_file()
+        },
+    }
+    if artifacts:
+        identity["artifacts"] = {str(p): _artifact_digest(p) for p in artifacts}
+    return identity
+
+
+def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=60):
     """Drive a caller-selected JSON adapter; compare its observations in Shen.
 
     Each process receives one case including the initial state. The adapter is
@@ -886,18 +927,7 @@ def run_adapter(source, requests, command, *, fuel=1024, timeout=60):
             "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
         )
     evaluate(source, requests, fuel=fuel, timeout=timeout)
-    executable = shutil.which(command[0])
-    if executable is None:
-        raise OperationError("adapter executable unavailable")
-    identity = {
-        "command": command,
-        "executable_sha256": _sha(Path(executable).read_bytes()),
-        "file_arguments": {
-            str(i): _sha(Path(p).read_bytes())
-            for i, p in enumerate(command[1:], 1)
-            if Path(p).is_file()
-        },
-    }
+    identity = _adapter_identity(command, artifacts)
     observed = []
     for request in requests:
         code, stdout, stderr = run_process(
@@ -920,6 +950,8 @@ def run_adapter(source, requests, command, *, fuel=1024, timeout=60):
         }:
             raise OperationError("adapter response requires state and effects")
         observed.append(dict(request, observed=observation))
+    if _adapter_identity(command, artifacts) != identity:
+        raise OperationError("adapter changed during harness run")
     certificate = certify(source, observed, fuel=fuel, timeout=timeout)
     return {
         "format": "capcov-system-harness-v1",
@@ -954,6 +986,12 @@ def main(argv=None):
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--other", type=Path)
     parser.add_argument("--adapter", nargs="+")
+    parser.add_argument(
+        "--adapter-artifact",
+        action="append",
+        default=[],
+        help="file or directory the adapter depends on, bound into its identity",
+    )
     parser.add_argument("--out", type=Path)
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--fuel", type=int, default=1024)
@@ -972,7 +1010,12 @@ def main(argv=None):
             )
         elif args.mode == "harness":
             result = run_adapter(
-                source, payload, args.adapter, fuel=args.fuel, timeout=args.timeout
+                source,
+                payload,
+                args.adapter,
+                artifacts=args.adapter_artifact,
+                fuel=args.fuel,
+                timeout=args.timeout,
             )
             code = int(not result["matches"])
         elif args.mode == "certify":

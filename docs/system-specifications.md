@@ -230,9 +230,13 @@ a shell. The adapter is explicitly selected executable code, not a sandbox.
 Before launching it, the model and requests undergo native validation.
 
 The harness records executable and file-argument digests and returns a certificate
-binding normalized observations. It does not prove those observations faithfully
-represent the target, nor capture all interpreter imports, remote binaries or
-infrastructure. The consuming project must supply and review that mapping,
+binding normalized observations. Name everything else the adapter depends on with
+`--adapter-artifact PATH` (repeatable; a file or a directory, hashed by content).
+The identity is taken before and after the run, and a change refuses the run, so
+do not declare a directory the adapter writes into. Symbolic links are refused.
+The harness does not discover dependencies: anything undeclared, including
+interpreter imports, remote binaries and infrastructure, is outside the identity.
+It does not prove observations faithfully represent the target. The consuming project must supply and review that mapping,
 including transaction outcomes, row order, effect interpretation and scope.
 
 `claims` first reproduces the certificate natively, then exports case-scoped
