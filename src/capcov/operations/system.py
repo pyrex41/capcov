@@ -36,6 +36,19 @@ V1_OUTCOMES = ("committed", "rejected", "aborted", "unknown")
 # request API forces outcomes, so the request itself is the classifier.
 DEFINITE_FAIL = "definite-fail-v1:request"
 MAX_ARTIFACT_FILES = 10000
+# Runtime errors of one command's evaluation, by the exact message the Shen
+# libraries raise. Only these become an error row under case_errors; anything
+# else (bad argument names, undeclared command, invalid initial state, a
+# runtime fault) still fails the whole batch.
+MODEL_ERRORS = {
+    "system: integer overflow": "integer-overflow",
+    "system: invalid integer": "invalid-integer",
+    "system: empty integer": "empty-integer",
+    "system: noncanonical or out-of-range integer": "noncanonical-integer",
+    "system: lookup row missing": "lookup-row-missing",
+    "system: unbound argument or field": "unbound-name",
+    "system: action fuel exhausted": "fuel-exhausted",
+}
 
 
 def canonical(value):
@@ -292,8 +305,50 @@ def _request(request, fuel):
     )
 
 
-def evaluate(source, requests, *, fuel=1024, timeout=60):
-    """Evaluate up to 256 independent requests in one native process, fail closed."""
+def _case_error_definition():
+    clauses = "\n".join(
+        # Patterns must be literals; both strings are constants above.
+        f'  "{message}" -> ["error" "{name}"]'
+        for message, name in MODEL_ERRORS.items()
+    )
+    return f"(define capcov.case-error\n{clauses}\n  Other -> (error Other))\n"
+
+
+def _error_row(row):
+    return (
+        isinstance(row, list)
+        and len(row) == 2
+        and row[0] == "error"
+        and isinstance(row[1], str)
+    )
+
+
+def evaluate(
+    source,
+    requests,
+    *,
+    fuel=1024,
+    timeout=60,
+    case_errors=False,
+    classifier=None,
+):
+    """Evaluate up to 256 independent requests in one native process, fail closed.
+
+    With case_errors, a request whose evaluation raises one of MODEL_ERRORS
+    yields {"error": name, "observed_matches": None, "trace_valid": None}
+    and the other requests are still evaluated. Such a row decides nothing:
+    it is neither a match nor a rejection.
+
+    classifier names who judged a fail outcome (definite-fail-v1:<classifier>);
+    by default the request itself.
+    """
+    if type(case_errors) is not bool:
+        raise TypeError("case_errors must be a bool")
+    if classifier is not None:
+        _identity_string(classifier, "classifier id")
+    definite_fail = (
+        DEFINITE_FAIL if classifier is None else "definite-fail-v1:" + classifier
+    )
     if type(fuel) is not int or not 1 <= fuel <= 4096:
         raise OperationError("fuel must be an integer in 1..4096")
     if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
@@ -304,6 +359,11 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
         raise OperationError("request batch exceeds 4 MiB")
     program = _term(source)
     terms = [_request(r, fuel) for r in requests]
+    if case_errors:
+        terms = [
+            f"(trap-error {term} (/. E (capcov.case-error (error-to-string E))))"
+            for term in terms
+        ]
     impl, launcher, binary = _native_shen()
     root = resources.files("capcov.operations").joinpath("shen")
     libs = {n: root.joinpath(n).read_bytes() for n in SYSTEM_LIBRARIES}
@@ -316,7 +376,9 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
         driver = directory / "driver.shen"
         driver.write_text(
             loads
-            + "\n(tc +)\n(let M "
+            + "\n"
+            + (_case_error_definition() if case_errors else "")
+            + "(tc +)\n(let M "
             + program
             + "\n"
             + "(if (caps.typechecks? M) (capop.print-result ["
@@ -353,7 +415,9 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
                 "trace_valid",
             )
             results = [
-                dict(
+                {"error": row[1], "observed_matches": None, "trace_valid": None}
+                if case_errors and _error_row(row)
+                else dict(
                     zip(
                         keys + (("assumptions",) if bridged(request) else ()),
                         row,
@@ -363,15 +427,16 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
                 for request, row in zip(requests, values)
             ]
             for request, result in zip(requests, results):
-                if _fails(request):
+                if "error" not in result and _fails(request):
                     # A fail outcome means "nothing happened" only under
                     # definite-fail-v1 (section 4.1); say so.
-                    result["assumptions"] = [*result["assumptions"], DEFINITE_FAIL]
+                    result["assumptions"] = [*result["assumptions"], definite_fail]
         except (ValueError, TypeError) as exc:
             raise OperationError("malformed native system response") from exc
     for request, result in zip(requests, results):
-        verify_effects(request["state"], result, request.get("invocation"))
-    return {
+        if "error" not in result:
+            verify_effects(request["state"], result, request.get("invocation"))
+    evaluation = {
         "format": "capcov-system-evaluation-v1",
         "basis": "finite-system-model",
         "model": _sha(source.encode()),
@@ -384,6 +449,13 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
         "libraries": {n: _sha(b) for n, b in libs.items()},
         "results": results,
     }
+    # Recorded only when used, so a default evaluation is unchanged (gate G5)
+    # and recheck can reproduce the mode.
+    if case_errors:
+        evaluation["case_errors"] = True
+    if classifier is not None:
+        evaluation["classifier"] = classifier
+    return evaluation
 
 
 def wire_state(rows):
@@ -617,8 +689,17 @@ def explore(
     return campaign
 
 
-def certify(source, requests, *, fuel=1024, timeout=60):
-    result = evaluate(source, requests, fuel=fuel, timeout=timeout)
+def certify(
+    source, requests, *, fuel=1024, timeout=60, case_errors=False, classifier=None
+):
+    result = evaluate(
+        source,
+        requests,
+        fuel=fuel,
+        timeout=timeout,
+        case_errors=case_errors,
+        classifier=classifier,
+    )
     payload = {
         "format": "capcov-system-certificate-v1",
         "requests": copy.deepcopy(requests),
@@ -645,6 +726,8 @@ def recheck(source, certificate, *, timeout=60):
         certificate["requests"],
         fuel=certificate["evaluation"]["fuel"],
         timeout=timeout,
+        case_errors=certificate["evaluation"].get("case_errors", False),
+        classifier=certificate["evaluation"].get("classifier"),
     )
     if fresh != certificate["evaluation"]:
         raise OperationError("certificate reproduction mismatch")
@@ -926,7 +1009,15 @@ def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=6
         raise OperationError(
             "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
         )
-    evaluate(source, requests, fuel=fuel, timeout=timeout)
+    # The model and every request are validated before the adapter runs. A
+    # request the model cannot evaluate is still sent to the adapter and is
+    # reported unresolved, instead of ending the run.
+    checked = evaluate(
+        source, requests, fuel=fuel, timeout=timeout, case_errors=True
+    )["results"]
+    errors = [
+        {"case": i, "error": r["error"]} for i, r in enumerate(checked) if "error" in r
+    ]
     identity = _adapter_identity(command, artifacts)
     observed = []
     for request in requests:
@@ -952,8 +1043,10 @@ def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=6
         observed.append(dict(request, observed=observation))
     if _adapter_identity(command, artifacts) != identity:
         raise OperationError("adapter changed during harness run")
-    certificate = certify(source, observed, fuel=fuel, timeout=timeout)
-    return {
+    certificate = certify(
+        source, observed, fuel=fuel, timeout=timeout, case_errors=bool(errors)
+    )
+    report = {
         "format": "capcov-system-harness-v1",
         "adapter": identity,
         "certificate": certificate,
@@ -961,6 +1054,9 @@ def run_adapter(source, requests, command, *, artifacts=(), fuel=1024, timeout=6
             r["observed_matches"] is True for r in certificate["evaluation"]["results"]
         ),
     }
+    if errors:
+        report["model_errors"] = errors
+    return report
 
 
 def main(argv=None):
@@ -995,13 +1091,26 @@ def main(argv=None):
     parser.add_argument("--out", type=Path)
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--fuel", type=int, default=1024)
+    parser.add_argument(
+        "--case-errors",
+        action="store_true",
+        help="evaluate/certify: report a model error per request (exit 2)",
+    )
     args = parser.parse_args(argv)
     try:
         source = args.spec.read_text()
         payload = json.loads(args.input.read_text())
         code = 0
+        if args.case_errors and args.mode not in ("evaluate", "certify"):
+            raise OperationError("--case-errors applies to evaluate and certify")
         if args.mode == "evaluate":
-            result = evaluate(source, payload, fuel=args.fuel, timeout=args.timeout)
+            result = evaluate(
+                source,
+                payload,
+                fuel=args.fuel,
+                timeout=args.timeout,
+                case_errors=args.case_errors,
+            )
             code = int(
                 any(
                     r["observed_matches"] is False or r["trace_valid"] is False
@@ -1017,9 +1126,15 @@ def main(argv=None):
                 fuel=args.fuel,
                 timeout=args.timeout,
             )
-            code = int(not result["matches"])
+            code = 2 if "model_errors" in result else int(not result["matches"])
         elif args.mode == "certify":
-            result = certify(source, payload, fuel=args.fuel, timeout=args.timeout)
+            result = certify(
+                source,
+                payload,
+                fuel=args.fuel,
+                timeout=args.timeout,
+                case_errors=args.case_errors,
+            )
             code = int(
                 any(
                     r["observed_matches"] is False or r["trace_valid"] is False
@@ -1065,6 +1180,9 @@ def main(argv=None):
                 timeout=args.timeout,
             )
             code = int(bool(result["differences"]))
+        evaluation = result.get("evaluation", result) if args.case_errors else {}
+        if any("error" in r for r in evaluation.get("results", [])):
+            code = 2
         text = json.dumps(result, indent=2, sort_keys=True) + "\n"
         if args.out:
             args.out.write_text(text)

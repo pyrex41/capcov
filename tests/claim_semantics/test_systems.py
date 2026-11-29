@@ -376,6 +376,33 @@ class NativeSystemTests(unittest.TestCase):
                 ],
             )
 
+    def test_case_errors_isolate_one_request_and_decide_nothing_for_it(self):
+        full = [WALLETS[0], row("wallet", "b", balance="2147483647")]
+        observed = {"state": full, "effects": []}
+        overflow = dict(transfer(state=full), observed=observed)
+        fine = transfer(amount="1000", outcome="rejected")
+        fine["observed"] = {"state": WALLETS, "effects": []}
+        from capcov.claims.evaluator import evaluate as judge
+
+        certificate = certify(LEDGER, [overflow, fine], case_errors=True)
+        bad, good = certificate["evaluation"]["results"]
+        self.assertEqual(
+            bad,
+            {"error": "integer-overflow", "observed_matches": None, "trace_valid": None},
+        )
+        self.assertEqual(good, evaluate(LEDGER, [fine])["results"][0])
+        self.assertTrue(recheck(LEDGER, certificate))
+        answer = judge(claim_bundle(LEDGER, certificate))
+        self.assertEqual(
+            [(bool(c.result.support), bool(c.result.refutation)) for c in answer.claims],
+            [(False, False), (True, False)],
+        )
+        # Only the model's own runtime errors become rows.
+        wrong = dict(fine, args={"from": "a"})
+        with self.assertRaisesRegex(OperationError, "argument names"):
+            evaluate(LEDGER, [overflow, wrong], case_errors=True)
+        self.assertNotIn("case_errors", evaluate(LEDGER, [fine]))
+
     def test_split_workflow_exposes_duplicate_send_after_missing_ack(self):
         source = (FIXTURE / "outbox.ops").read_text()
         state = [row("job", "j", status="pending", payload="hello")]
@@ -417,6 +444,39 @@ class NativeSystemTests(unittest.TestCase):
                     "matches"
                 ]
             )
+
+    def test_harness_reports_a_model_error_and_still_drives_the_adapter(self):
+        full = [WALLETS[0], row("wallet", "b", balance="2147483647")]
+        with tempfile.TemporaryDirectory() as tmp:
+            adapter = Path(tmp) / "adapter.py"
+            adapter.write_text(
+                'import json,sys\nr=json.load(sys.stdin)["request"]\nprint(json.dumps({"state":r["state"],"effects":[]}))\n'
+            )
+            requests = [transfer(state=full), transfer(outcome="aborted")]
+            report = run_adapter(LEDGER, requests, [sys.executable, str(adapter)])
+            self.assertFalse(report["matches"])
+            self.assertEqual(
+                report["model_errors"], [{"case": 0, "error": "integer-overflow"}]
+            )
+            certificate = report["certificate"]
+            self.assertEqual(certificate["requests"][0]["observed"]["state"], full)
+            self.assertEqual(
+                [r["observed_matches"] for r in certificate["evaluation"]["results"]],
+                [None, True],
+            )
+            spec, payload = Path(tmp) / "m.ops", Path(tmp) / "r.json"
+            spec.write_text(LEDGER)
+            payload.write_text(json.dumps(requests))
+            result = subprocess.run(
+                [sys.executable, "-m", "capcov", "system", "harness",
+                 "--spec", str(spec), "--input", str(payload),
+                 "--adapter", sys.executable, str(adapter)],
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("model_errors", result.stdout)
 
     def test_adapter_identity_binds_declared_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:

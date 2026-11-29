@@ -167,6 +167,17 @@ precondition, explicit requirement labels and invariant failure. Missing fields,
 unknown arguments, integer overflow and exhausted resources are operational
 errors. They cannot be counted as a successful model rejection.
 
+By default one such error fails the whole batch. `--case-errors`
+(`case_errors=True`) on evaluate and certify instead reports the request as
+`{"error":name,"observed_matches":null,"trace_valid":null}` and evaluates the
+others. This applies only to errors of the command's own evaluation:
+`integer-overflow`, `invalid-integer`, `empty-integer`, `noncanonical-integer`,
+`lookup-row-missing`, `unbound-name` and `fuel-exhausted`. Argument-name
+mismatches, undeclared commands, invalid initial states and runtime faults
+still fail the batch. An error row is neither a match nor a rejection: its
+claim has no evidence either way, and the exit code is 2. Evaluations without
+errors requested are unchanged.
+
 Optional `observed` is `{state,effects}`. Shen Prolog matches it against the
 finite admissible alternatives. Ordered effects are:
 
@@ -227,7 +238,11 @@ An adapter executable receives one JSON object on stdin:
 the target, perform the requested operation, and return exactly `{state,effects}`
 on stdout. Logs go to stderr. Processes have time/output bounds and run without
 a shell. The adapter is explicitly selected executable code, not a sandbox.
-Before launching it, the model and requests undergo native validation.
+Before launching it, the model and requests undergo native validation. A request the model cannot
+evaluate is still sent to the adapter, its observation is kept in the
+certificate, and the report lists it under `model_errors` with `matches` false
+and exit code 2. The model has no admissible alternative for such a request, so
+the target's behaviour on it is recorded and not judged.
 
 The harness records executable and file-argument digests and returns a certificate
 binding normalized observations. Name everything else the adapter depends on with
