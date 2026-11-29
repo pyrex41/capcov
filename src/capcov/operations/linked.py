@@ -146,6 +146,63 @@ def _link(link):
     return emits, commands, responses
 
 
+def _data(node):
+    value = node.value
+    if isinstance(value, tuple):
+        return [_data(n) for n in value]
+    return value.text if isinstance(value, Symbol) else value
+
+
+def _signatures(source):
+    """Per command: its arguments, published kinds and reply value names."""
+    system = _data(parse(source, "<system>")[0])
+    signatures = {}
+    for command in system[-2]:
+        kinds, pending = set(), [command[4]]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, list):
+                if len(node) == 3 and node[0] == "publish":
+                    kinds.add(node[1])
+                pending.extend(node)
+        reply = command[6][1:] if len(command) == 7 else []
+        signatures[command[1]] = {
+            "args": set(command[2]),
+            "emits": kinds,
+            "values": {p[1] for p in reply if p[0] == "reply-value"},
+        }
+    return signatures
+
+
+def _against_models(emits, caller, callee):
+    """A declaration naming what a model lacks would read as a bad history."""
+
+    def refuse(why):
+        raise OperationError("invalid link declaration: " + why)
+
+    for kind, entry in emits.items():
+        publishers = [c for c in caller.values() if kind in c["emits"]]
+        if not publishers:
+            refuse(f"no caller command publishes {kind!r}")
+        command = callee.get(entry["command"])
+        if command is None or command["args"] != {entry["key"], *entry["args"]}:
+            refuse(f"callee command {entry['command']!r} must take exactly the key and args")
+        for value in entry["args"].values():
+            if "argument" in value and any(
+                value["argument"] not in c["args"] for c in publishers
+            ):
+                refuse(f"a command publishing {kind!r} lacks argument {value['argument']!r}")
+        for response in entry["responses"].values():
+            taker = caller.get(response["command"])
+            if taker is None or taker["args"] != {response["key"], *response["args"]}:
+                refuse(
+                    f"caller command {response['command']!r} must take exactly the key and args"
+                )
+            for value in response["args"].values():
+                if "reply" in value and value["reply"] not in command["values"]:
+                    refuse(f"{entry['command']!r} has no reply value {value['reply']!r}")
+
+
 def _arm(outcome):
     if isinstance(outcome, str):
         return V1_ARM[outcome]
@@ -184,6 +241,7 @@ def check_link(
         else:
             recheck(source, certificate, timeout=timeout)
         certificates[side] = certificate
+    _against_models(emits, _signatures(caller_source), _signatures(callee_source))
     expected = [
         [side, i]
         for side, certificate in certificates.items()
@@ -203,7 +261,9 @@ def check_link(
     states = {}
     asked = {}  # (command, key) -> emits, each with the emitting case's arguments
     invoked = {}  # (command, key) -> invocations
-    assumptions = ["sequential-history-v1"]
+    # The order and each side's first state are the recorder's claim.
+    assumptions = ["sequential-history-v1", "declared-initial-state-v1"]
+    initial = {"caller": None, "callee": None}
     unseen_requests = False  # a caller case whose effects were not observed
 
     for event, (side, index) in enumerate(order):
@@ -220,6 +280,8 @@ def check_link(
             if name not in assumptions:
                 assumptions.append(name)
         observed = request.get("observed")
+        if side not in states:
+            initial[side] = digest(request["state"])
         if side in states and (
             states[side] is None or wire_state(request["state"]) != states[side]
         ):
@@ -243,16 +305,17 @@ def check_link(
                     {
                         "args": args,
                         "arm": "info",
-                        "changed": False,
+                        "changed": None,
                         "label": None,
                         "reply": None,
                         "answered": False,
+                        "told": False,
                         "event": event,
                     }
                 )
             continue
         effects = [e[3] if e[0] == "effect" else e for e in observed["effects"]]
-        committed = _arm(request["outcome"]) in ("ok", "info")
+        moved = bool(effects) or wire_state(request["state"]) != states[side]
 
         if side == "callee":
             entry = commands.get(command)
@@ -275,41 +338,58 @@ def check_link(
             earlier = invoked.setdefault(key, [])
             if earlier and earlier[0]["args"] != args:
                 found(mismatches, "a retry changed the request")
-            changed = bool(effects) or wire_state(request["state"]) != states[side]
-            if changed and any(i["changed"] for i in earlier):
+            if moved and any(i["changed"] for i in earlier):
                 found(mismatches, "duplicate commit for one request")
             arm = _arm(request["outcome"])
             earlier.append(
                 {
                     "args": args,
                     "arm": arm,
-                    "changed": changed,
+                    "changed": moved,
                     "label": result["transition"][1] if arm == "rejected" else None,
                     "reply": observed.get("reply"),
                     "answered": False,
+                    "told": False,
                     "event": event,
                 }
             )
             emit["invoked"] = True
             continue
 
-        if command in responses:
+        arm_run = _arm(request["outcome"])
+        # A response is taken in only if the caller's observation shows it ran:
+        # a refused or aborted one told the caller nothing, and an unknown one
+        # counts only when it visibly changed something.
+        taken = arm_run == "ok" or (arm_run == "info" and moved)
+        if command in responses and taken:
             entry, arm, response = responses[command]
             key = (entry["command"], args.get(response["key"]))
-            latest = invoked.get(key, [None])[-1]
+            attempts = invoked.get(key, [])
+            latest = attempts[-1] if attempts else None
             if key not in asked:
                 found(
                     unresolved if unseen_requests else mismatches,
                     "response to a request never made",
                 )
-            elif arm != "info":
-                if latest is None:
-                    found(mismatches, "definite response with no invocation")
+                continue
+            if set(args) != {response["key"]}.union(response["args"]):
+                found(mismatches, "response arguments differ from the declaration")
+            if arm != "info":
+                denies = arm in ("rejected", "aborted")
+                if denies and any(i["changed"] for i in attempts):
+                    found(mismatches, "response denies an earlier commit")
+                elif denies and any(i["changed"] is None for i in attempts):
+                    found(unresolved, "an earlier attempt may have committed")
+                elif not asked[key][-1]["invoked"] or latest is None:
+                    found(unresolved, "definite response with no observed invocation")
                 elif latest["arm"] == "info":
                     found(unresolved, "definite response to an unobserved outcome")
                 elif latest["arm"] != arm:
                     found(mismatches, "response arm differs from what happened")
                 else:
+                    if latest["told"]:
+                        found(mismatches, "a second response to one invocation")
+                    latest["told"] = True
                     wanted = {response["key"]: key[1]}
                     values = {
                         part[1]: part[2]
@@ -324,10 +404,7 @@ def check_link(
                         )
                     if args != wanted:
                         found(mismatches, "response values differ from the invocation")
-            elif set(args) != {response["key"]}.union(response["args"]):
-                found(mismatches, "response arguments differ from the declaration")
-            # A response the caller did not commit has not been taken in.
-            if latest is not None and committed:
+            if latest is not None:
                 latest["answered"] = True
         for effect in effects:
             if effect[0] != "emit":
@@ -374,6 +451,7 @@ def check_link(
         "mismatches": mismatches,
         "unresolved": unresolved,
         "assumptions": assumptions,
+        "initial": initial,
         "link": digest(link),
         **{
             side: {

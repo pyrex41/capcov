@@ -17,7 +17,7 @@ import unittest
 
 from capcov.operations import OperationError
 from capcov.operations.linked import allowed, check_link
-from capcov.operations.system import certify, evaluate, json_state
+from capcov.operations.system import certify, digest, evaluate, json_state
 
 FIXTURE = Path(__file__).parent / "fixtures/linked"
 CLIENT = (FIXTURE / "client.ops").read_text()
@@ -185,7 +185,9 @@ class LinkedHistoryTests(unittest.TestCase):
         self.expect(refused, "mismatch", "response arm differs from what happened")
 
         nothing = History().add("caller", SAVE).add("caller", RENAMED)
-        self.expect(nothing, "mismatch", "definite response with no invocation")
+        self.expect(
+            nothing, "unresolved", "definite response with no observed invocation"
+        )
 
         guessed = (
             History()
@@ -195,6 +197,105 @@ class LinkedHistoryTests(unittest.TestCase):
         )
         self.expect(guessed, "unresolved", "definite response to an unobserved outcome")
 
+    def lost(self):
+        return (
+            History()
+            .add("caller", SAVE)
+            .add("callee", RENAME, "unknown")
+            .add("caller", UNSURE)
+            .add("caller", RETRY)
+        )
+
+    def test_a_response_the_caller_did_not_take_in_does_not_answer(self):
+        history = History().add("caller", SAVE).add("callee", RENAME)
+        history.add("caller", RENAMED, "unknown", applied=False)
+        self.expect(history, "unresolved", "invocation has no observed response")
+        applied = History().add("caller", SAVE).add("callee", RENAME)
+        applied.add("caller", RENAMED, "unknown", applied=True)
+        self.expect(applied, "matches")
+        # One the caller's model refused is not judged at all.
+        stray = saved()
+        stray.add("caller", ("renamed", {"request": "zz", "title": "new"}), "rejected")
+        self.expect(stray, "matches")
+
+    def test_a_later_attempt_cannot_deny_an_earlier_commit(self):
+        history = self.lost().add("callee", RENAME, "aborted", applied=False)
+        history.add("caller", ("failed", {"request": "r"}))
+        self.expect(history, "mismatch", "response denies an earlier commit")
+        unjudged = self.lost()
+        unjudged.cases["callee"][0].pop("observed")
+        unjudged.add("callee", RENAME, "aborted", applied=False)
+        unjudged.add("caller", ("failed", {"request": "r"}))
+        report = unjudged.check()
+        self.assertIn(
+            "an earlier attempt may have committed", reasons(report, "unresolved")
+        )
+
+    def test_one_invocation_is_answered_once(self):
+        history = saved().add("caller", RENAMED)
+        self.expect(history, "mismatch", "a second response to one invocation")
+
+    def test_a_retry_that_was_not_observed_is_open_not_wrong(self):
+        history = (
+            History()
+            .add("caller", SAVE)
+            .add("callee", RENAME, "aborted", applied=False)
+            .add("caller", ("failed", {"request": "r"}))
+            .add("caller", RETRY)
+            .add("caller", RENAMED)
+        )
+        report = self.expect(
+            history, "unresolved", "definite response with no observed invocation"
+        )
+        self.assertEqual(report["mismatches"], [])
+
+    def test_a_refusal_carries_its_label(self):
+        def refused(why):
+            # The service refuses an empty title; the caller must hear why.
+            history = History().add("caller", ("save", {"request": "r", "title": ""}))
+            history.add(
+                "callee", ("rename", dict(RENAME[1], title="")), "rejected", False
+            )
+            return history.add("caller", ("refused", {"request": "r", "why": why}))
+
+        self.expect(refused("precondition"), "matches")
+        self.expect(
+            refused("other"), "mismatch", "response values differ from the invocation"
+        )
+
+    def test_retries_and_commands_stay_as_declared(self):
+        changed = self.lost()
+        changed.add("callee", ("rename", dict(RENAME[1], title="x")), "rejected", False)
+        report = changed.check()
+        self.assertIn("a retry changed the request", reasons(report))
+        extra = SERVICE.replace(
+            '[command "rename"',
+            '[command "peek" [] [yes] [] [yes]]\n  [command "rename"',
+        )
+        history = History(service=extra).add("callee", ("peek", {}))
+        self.expect(history, "mismatch", "invocation of a command no link names")
+
+    def test_first_states_are_named_in_the_report(self):
+        report = saved().check()
+        self.assertIn("declared-initial-state-v1", report["assumptions"])
+        self.assertEqual(
+            report["initial"], {"caller": digest(SCREEN), "callee": digest(NOTE)}
+        )
+
+    def test_the_link_is_checked_against_both_models(self):
+        for edit in (
+            lambda r: r.update(emit="never-published"),
+            lambda r: r.update(command="absent"),
+            lambda r: r["args"].pop("title"),
+            lambda r: r["args"].update(title={"argument": "absent"}),
+            lambda r: r["responses"]["ok"].update(command="absent"),
+            lambda r: r["responses"]["ok"].update(args={"title": {"reply": "absent"}}),
+        ):
+            declaration = copy.deepcopy(LINK)
+            edit(declaration["requests"][0])
+            with self.assertRaisesRegex(OperationError, "invalid link"):
+                saved().check(link=declaration)
+
     def test_invocations_must_come_from_the_declared_request(self):
         orphan = History().add("callee", RENAME)
         self.expect(
@@ -203,19 +304,29 @@ class LinkedHistoryTests(unittest.TestCase):
         other = History().add("caller", SAVE)
         other.add("callee", ("rename", dict(RENAME[1], title="not-asked")))
         self.expect(other, "mismatch", "invocation arguments differ from the request")
-        unlinked = copy.deepcopy(LINK)
-        unlinked["requests"][0]["emit"] = "something-else"
-        self.expect(saved(), "mismatch", "caller effect no link names", link=unlinked)
+        noisy = CLIENT.replace(
+            '[named "ask" [publish "rename-requested" [argument "request"]]]]\n   [yes]]\n  [command "retry"',
+            '[named "ask" [publish "rename-requested" [argument "request"]]]\n'
+            '    [named "log" [publish "telemetry" [argument "request"]]]]\n   [yes]]\n  [command "retry"',
+        )
+        self.assertNotEqual(noisy, CLIENT)
+        history = History(client=noisy).add("caller", SAVE)
+        self.expect(history, "mismatch", "caller effect no link names")
 
     def test_missing_observations_leave_the_history_open(self):
         dropped = History().add("caller", SAVE).add("caller", UNSURE)
         self.expect(dropped, "unresolved", "request has no observed invocation")
         unanswered = History().add("caller", SAVE).add("callee", RENAME)
         self.expect(unanswered, "unresolved", "invocation has no observed response")
-        gap = saved()
-        gap.cases["callee"][0]["state"] = [row("note", "a", title="changed")]
-        gap.cases["callee"][0].pop("observed")
-        self.expect(gap, "unresolved", "no observation to judge")
+        silent = saved()
+        silent.cases["callee"][0].pop("observed")
+        self.expect(silent, "unresolved", "no observation to judge")
+        gap = saved().add("caller", ("show", {}))
+        gap.states["caller"] = SCREEN
+        gap.add("caller", ("show", {}))
+        self.expect(
+            gap, "unresolved", "state does not continue from the previous case"
+        )
         self.expect(History(), "unresolved", "empty history")
         # An unobserved caller case may have made the request the callee served.
         unseen = History().add("caller", SAVE).add("callee", RENAME)

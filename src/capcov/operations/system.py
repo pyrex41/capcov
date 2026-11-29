@@ -254,8 +254,13 @@ def _reply_term(parts):
             or any(not isinstance(f, list) or len(f) != 2 for f in value[1])
         ):
             raise OperationError("reply record requires a key and field pairs")
+        names = [name for name, _ in value[1]]
+        if not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):
+            raise OperationError("reply record field names must be distinct strings")
+        # A record is a set of fields; compare it in the model's order.
         fields = " ".join(
-            "[" + _string(name) + " " + _string(v) + "]" for name, v in value[1]
+            "[" + _string(name) + " " + _string(v) + "]"
+            for name, v in sorted(value[1])
         )
         return "[" + _string(value[0]) + " [" + fields + "]]"
 

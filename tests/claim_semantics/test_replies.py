@@ -14,6 +14,7 @@ import unittest
 
 from capcov.operations import OperationError
 from capcov.operations.compiler import model
+from capcov.operations.scenarios import run_scenario
 from capcov.operations.system import (
     certify,
     compare_models,
@@ -193,6 +194,67 @@ class ReplyTests(unittest.TestCase):
         call = {k: v for k, v in rename("unknown").items() if k != "state"}
         graph = explore(NOTES, STATE, [call], depth=1)
         self.assertEqual(len(graph["edges"][0]["to"]), 2)
+        self.assertEqual(graph["edges"][0]["transition"][4], RENAME_REPLY)
+
+    def test_record_fields_may_be_observed_in_any_order(self):
+        two = NOTES.replace(
+            '[["title" [row-field "title"]]]',
+            '[["title" [row-field "title"]] ["owner" [row-field "owner"]]]',
+        )
+
+        def listing(fields):
+            records = [["a", fields("first")], ["b", fields("second")]]
+            return {
+                "command": "list",
+                "args": {"owner": "u"},
+                "state": STATE,
+                "outcome": "committed",
+                "observed": seen(STATE, [], [["reply-rows", "notes", records]]),
+            }
+
+        results = evaluate(
+            two,
+            [
+                listing(lambda t: [["title", t], ["owner", "u"]]),
+                listing(lambda t: [["owner", "u"], ["title", t]]),
+            ],
+        )["results"]
+        self.assertEqual([r["observed_matches"] for r in results], [True, True])
+        with self.assertRaisesRegex(OperationError, "distinct"):
+            evaluate(two, [listing(lambda t: [["title", t], ["title", t]])])
+
+    def test_a_row_field_under_before_is_refused(self):
+        for old in (
+            '[["title" [row-field "title"]]]',
+            '[equal [row-field "owner"] [argument "owner"]]',
+        ):
+            new = (
+                '[["was" [before [row-field "title"]]]]'
+                if old.startswith("[[")
+                else '[equal [before [row-field "owner"]] [argument "owner"]]'
+            )
+            with self.subTest(new=new), self.assertRaisesRegex(
+                OperationError, "rejected"
+            ):
+                evaluate(NOTES.replace(old, new), [rename()])
+        keyed = NOTES.replace(
+            '[["title" [row-field "title"]]]',
+            '[["was" [before [lookup "note" [row-key] "title"]]]]',
+        )
+        self.assertEqual(len(evaluate(keyed, [rename()])["results"]), 1)
+
+    def test_the_scenario_protocol_refuses_a_replying_command(self):
+        scenario = {
+            "initial": STATE,
+            "steps": [
+                {
+                    "call": {k: v for k, v in rename().items() if k != "state"},
+                    "choice": "0",
+                }
+            ],
+        }
+        with self.assertRaisesRegex(OperationError, "no reply"):
+            run_scenario(NOTES, scenario, ["true"])
 
     def test_adapter_v2_returns_the_reply_and_v1_refuses_the_command(self):
         script = (

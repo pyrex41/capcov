@@ -38,7 +38,9 @@ is what the caller gets.
 state order. State order is observable elsewhere in the model, but a target
 store need not reproduce it, and a reply is where that would hurt most. Within a
 `reply-rows` part, `[row-key]` and `[row-field F]` refer to the current row. Part names
-are unique in a command. A reply holds at most 16 parts and a record at most 64
+are unique in a command. `[before ...]` may not contain `[row-field F]` here: it
+changes the state that is read, not the current row. Observed record fields may
+come in any order and must be distinct. A reply holds at most 16 parts and a record at most 64
 fields.
 
 Values are strings, as everywhere in the model. There are no nulls, numbers or
@@ -73,8 +75,8 @@ A command without a reply keeps byte-identical v1 output (gate G5).
   the harness refuses a command that declares a reply under protocol 1.
 * The scenario adapter protocol v1 has no reply either; it refuses such commands.
 * `compare` reports different replies under every outcome.
-* The loop, completion and proof checkers refuse a model whose command declares a
-  reply. They have not been extended to reason about one.
+* The loop, completion, proof and property front ends refuse a model whose
+  command declares a reply. They have not been extended to reason about one.
 
 ## 2. Interface models
 
@@ -162,15 +164,25 @@ treated as success.
 | invocations of one key with different arguments | a retry changed the request |
 | more than one invocation of one key changed callee state or emitted effects | duplicate commit |
 | invocation arguments other than those declared and asked | the callee did something else |
-| a response command that does not match the latest invocation of its key: wrong arm, wrong value, or no invocation for a definite arm | the caller was told something that did not happen |
+| a response command that does not match the latest invocation of its key: wrong arm or wrong value | the caller was told something that did not happen |
+| a `rejected` or `aborted` response when any invocation of the key committed | an earlier commit was denied |
+| two definite responses to one invocation | the caller was told twice |
 
 | Open (`unresolved`) | Meaning |
 | --- | --- |
 | a request with no observed invocation | lost, or not observed |
 | the latest invocation of a key with no response | the caller's view was not observed |
-| a definite response when the invocation's own outcome is unobserved | the callee observer cannot confirm it |
+| a definite response when the latest request has no observed invocation, or its outcome is unobserved | absence of a record proves nothing |
+| a `rejected` or `aborted` response after an attempt that could not be judged | it may have committed |
 | a case without an observation, or with a model error | nothing to judge |
 | a side's state does not continue from its previous case | something else changed it |
+
+Only a response the caller's observation shows was run is judged: one its model
+refused or that aborted told it nothing, and one with an unknown outcome counts
+only if it visibly changed something.
+
+The link is validated against both models first: command names, exact argument
+lists, published kinds and reply value names.
 
 A case that cannot be judged is not treated as having done nothing: after an
 unobserved callee invocation a definite response is `unresolved`, and after an
@@ -185,6 +197,10 @@ Shen's. The rules above are plain host code over those results.
 
 ### Limits
 
+* **First states are taken as given** (`declared-initial-state-v1`; the report
+  carries their digests). A history that starts after a commit, or is cut from a
+  longer one, is judged only on what it contains. Compare the digests with the
+  fixture the run started from.
 * **Histories are sequential.** The order is total and supplied by whoever
   recorded the history; the checker does not establish it. Concurrent caller
   histories belong to roadmap R17.

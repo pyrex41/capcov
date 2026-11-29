@@ -408,14 +408,44 @@
 (define caps.reply-names
   Ps -> (map (/. P (nth 2 P)) Ps))
 
+\\ [before X] changes the state X reads, not the current row, so a row field
+\\ under it would silently be the final value. A reply refuses that.
+(define caps.row-field?
+  [row-field _] -> true
+  [before X] -> (caps.row-field? X)
+  [lookup _ K _] -> (caps.row-field? K)
+  [int-add X Y] -> (or (caps.row-field? X) (caps.row-field? Y))
+  [int-sub X Y] -> (or (caps.row-field? X) (caps.row-field? Y))
+  _ -> false)
+
+(define caps.stale-expr?
+  [before X] -> (caps.row-field? X)
+  [lookup _ K _] -> (caps.stale-expr? K)
+  [int-add X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  [int-sub X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  _ -> false)
+
+(define caps.stale-pred?
+  [less-than X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  [equal X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  [exists _ K] -> (caps.stale-expr? K)
+  [negate P] -> (caps.stale-pred? P)
+  [both P Q] -> (or (caps.stale-pred? P) (caps.stale-pred? Q))
+  [either P Q] -> (or (caps.stale-pred? P) (caps.stale-pred? Q))
+  [some-row _ P] -> (caps.stale-pred? P)
+  [every-row _ P] -> (caps.stale-pred? P)
+  _ -> false)
+
 (define caps.scope-reply-part?
   [reply-value _ X] Args Ts -> (caps.scope-expr? X Args no-row Ts)
   [reply-rows _ T P Fs] Args Ts ->
     (and (caps.member-table? T Ts)
      (and (<= (length Fs) 64)
       (and (capop.unique? (map (function hd) Fs))
-       (and (caps.scope-pred? P Args T Ts)
-            (capop.all? (/. F (caps.scope-expr? (nth 2 F) Args T Ts)) Fs))))))
+       (and (not (caps.stale-pred? P))
+        (and (caps.scope-pred? P Args T Ts)
+             (capop.all? (/. F (and (not (caps.stale-expr? (nth 2 F)))
+                                    (caps.scope-expr? (nth 2 F) Args T Ts))) Fs)))))))
 
 (define caps.schema?
   [table _ Fields Unique Foreign] Ts ->
