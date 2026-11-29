@@ -290,7 +290,7 @@ A difference is `accepted` only when the decision is approved, bound to both
 clause ids and the content digests of both models, and lists every required
 check; and the legacy, target, guard-dropped mutant and target settlement
 evidence each come from a `model` executor, evaluate their clause on the bound
-content (the mutant on different content), carry a scope digest of the explored
+content (the mutant on the guard-dropped content the probe builds), carry a scope digest of the explored
 initial state and schedule equal to the decision's, and have at least one
 complete and no truncated history. The obligation checks are computed from
 that evidence. A target that violates the intended clause or leaves a sent job

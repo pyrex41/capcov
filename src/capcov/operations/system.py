@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import itertools
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -35,7 +36,7 @@ V1_OUTCOMES = ("committed", "rejected", "aborted", "unknown")
 # The assumption a result carries when its request names a fail outcome: the
 # request API forces outcomes, so the request itself is the classifier.
 DEFINITE_FAIL = "definite-fail-v1:request"
-MAX_ARTIFACT_FILES = 10000
+MAX_ARTIFACT_ENTRIES = 10000
 # capcov-system-adapter-v2: the outcome kinds a target may report under each
 # fault the harness asks it to apply. Without this a target could report "info"
 # or "aborted" for anything and admit an unchanged state.
@@ -348,7 +349,9 @@ def evaluate(
     it is neither a match nor a rejection.
 
     classifier names who judged a fail outcome (definite-fail-v1:<classifier>);
-    by default the request itself.
+    by default the request itself. When given, every bridged result also carries
+    reported-outcome-v1:<classifier>: the verdict rests on what that party said
+    happened. A certificate reproduces this name; it does not authenticate it.
     """
     if type(case_errors) is not bool:
         raise TypeError("case_errors must be a bool")
@@ -435,6 +438,15 @@ def evaluate(
                 for request, row in zip(requests, values)
             ]
             for request, result in zip(requests, results):
+                if (
+                    classifier is not None
+                    and "error" not in result
+                    and bridged(request)
+                ):
+                    result["assumptions"] = [
+                        *result["assumptions"],
+                        "reported-outcome-v1:" + classifier,
+                    ]
                 if "error" not in result and _fails(request):
                     # A fail outcome means "nothing happened" only under
                     # definite-fail-v1 (section 4.1); say so.
@@ -933,10 +945,10 @@ def compare_models(left, right, requests, *, fuel=1024, timeout=60):
         # Each model's own decision is compared too: v1 outcomes admit any
         # rejection label, so equal admissible sets can hide a different one.
         # Action and trace names are not compared.
-        own = tuple(
-            r["transition"][:2] if r["transition"][0] == "rejected" else ["result"]
-            for r in (x, y)
-        )
+        # The slice is a rejection's label, or a commit's state and effects: a
+        # request outcome that admits only the pre-state, or nothing, would
+        # otherwise hide them.
+        own = tuple(r["transition"][:3] for r in (x, y))
         # Admissibility is outcome-sensitive.
         ax = [r[1:3] for r in x["admissible"]]
         by = [r[1:3] for r in y["admissible"]]
@@ -970,14 +982,23 @@ def _artifact_digest(path):
         raise OperationError(f"adapter artifact is not a file or directory: {path}")
     if root.is_file():
         return _sha(root.read_bytes())
-    files = {}
-    for entry in sorted(root.rglob("*")):
-        if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
-            raise OperationError(f"adapter artifact contains a link or special file: {entry}")
-        if entry.is_file():
-            if len(files) >= MAX_ARTIFACT_FILES:
-                raise OperationError("adapter artifact directory has too many files")
-            files[entry.relative_to(root).as_posix()] = _sha(entry.read_bytes())
+    def unreadable(error):
+        raise OperationError(f"adapter artifact cannot be listed: {error.filename}")
+
+    files, seen = {}, 0
+    # os.walk reports a directory it cannot list; a glob would skip it silently.
+    for parent, directories, names in os.walk(root, onerror=unreadable):
+        for name in directories + names:
+            entry = Path(parent) / name
+            seen += 1
+            if seen > MAX_ARTIFACT_ENTRIES:
+                raise OperationError("adapter artifact directory has too many entries")
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                raise OperationError(
+                    f"adapter artifact contains a link or special file: {entry}"
+                )
+            if entry.is_file():
+                files[entry.relative_to(root).as_posix()] = _sha(entry.read_bytes())
     return digest(files)
 
 
@@ -1098,8 +1119,12 @@ def run_adapter(
         {"case": i, "error": r["error"]} for i, r in enumerate(checked) if "error" in r
     ]
     identity = _adapter_identity(command, artifacts)
-    # Under protocol 2 the adapter is what classifies a fail outcome.
-    classifier = "adapter:" + digest(identity) if protocol == 2 else None
+    # Under protocol 2 the adapter says what happened, under the faults it was
+    # asked to apply; the certificate's assumptions name both.
+    classifier = None
+    if protocol == 2:
+        faults = [r["fault"] for r in sent]
+        classifier = "adapter:" + digest({"adapter": identity, "faults": faults})
     expected = {"state", "effects"} | ({"outcome"} if protocol == 2 else set())
     observed = []
     for request in sent:
@@ -1147,7 +1172,7 @@ def run_adapter(
     if protocol == 2:
         # The certificate holds the reported outcomes; keep what was applied.
         report["protocol"] = "capcov-system-adapter-v2"
-        report["faults"] = [r["fault"] for r in sent]
+        report["faults"] = faults
     if errors:
         report["model_errors"] = errors
     return report

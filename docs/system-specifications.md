@@ -173,8 +173,10 @@ By default one such error fails the whole batch. `--case-errors`
 others. This applies only to errors of the command's own evaluation:
 `integer-overflow`, `invalid-integer`, `empty-integer`, `noncanonical-integer`,
 `lookup-row-missing`, `unbound-name` and `fuel-exhausted`. Argument-name
-mismatches, undeclared commands, invalid initial states and runtime faults
-still fail the batch. An error row is neither a match nor a rejection: its
+mismatches, undeclared commands, initial states that fail the schema or an
+invariant, and runtime faults still fail the batch. If evaluating an invariant
+on the initial state itself raises one of the listed errors, the request gets
+that error row. An error row is neither a match nor a rejection: its
 claim has no evidence either way, and the exit code is 2. Evaluations without
 errors requested are unchanged.
 
@@ -226,10 +228,11 @@ network determinism, linearizability, or scheduler completeness.
 
 `compare` reports a case when the admissible observations differ, the named
 assumptions differ, or the two models decide the command differently: one
-rejects and the other does not, or they reject with different labels. The
-last is listed under `decision`, for every outcome. A v1 outcome admits any
-rejection label, so the admissible sets alone cannot show it. Action and trace
-names are not compared.
+rejects and the other does not, they reject with different labels, or both
+commit with different state or effects. These are listed under `decision`, for
+every outcome: a v1 outcome admits any rejection label, and `rejected` or
+`aborted` can admit the same set for different commits. Action and trace names
+are not compared.
 
 ## Application harness and capcov integration
 
@@ -263,16 +266,21 @@ and returns exactly `{outcome,state,effects}`, the outcome in the R02 alphabet:
 
 Any other outcome is an operational failure (exit 2). Shen then judges the
 observation under the reported outcome, so a wrong label, or success where the
-model rejects, is a mismatch. The certificate's results carry assumptions,
-with a `fail` outcome conditional on
-`definite-fail-v1:adapter:<adapter identity digest>`. The harness cannot tell
-whether the adapter really applied a fault.
+model rejects, is a mismatch. Every result is conditional on
+`reported-outcome-v1:<who>`, and a `fail` outcome also on
+`definite-fail-v1:<who>`, where `<who>` is `adapter:` plus the digest of
+`{"adapter":identity,"faults":faults}` from the report. The harness cannot tell
+whether the adapter really applied a fault, and a certificate's digest does not
+authenticate who produced it.
 
 The harness records executable and file-argument digests and returns a certificate
 binding normalized observations. Name everything else the adapter depends on with
 `--adapter-artifact PATH` (repeatable; a file or a directory, hashed by content).
 The identity is taken before and after the run, and a change refuses the run, so
-do not declare a directory the adapter writes into. Symbolic links are refused.
+do not declare a directory the adapter writes into, including one where an
+interpreter writes caches. The same applies to a file argument: an adapter that
+creates or rewrites one is refused, so pass mutable state another way. Symbolic
+links and directories that cannot be listed are refused.
 The harness does not discover dependencies: anything undeclared, including
 interpreter imports, remote binaries and infrastructure, is outside the identity.
 It does not prove observations faithfully represent the target. The consuming project must supply and review that mapping,

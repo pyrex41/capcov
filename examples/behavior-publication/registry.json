@@ -110,7 +110,7 @@
     {
       "id": "existing-system",
       "path": "src/capcov/operations/system.py",
-      "sha256": "a94c021991c613bc06922ddb809e69e72ee8d559e4899f335541878f661e8788"
+      "sha256": "69bd678f44dc5f5fa8360d3b4bfa8853e8d6a79a0bc32262e2954aa55a4408c7"
     },
     {
       "id": "existing-process",

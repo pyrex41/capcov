@@ -369,7 +369,7 @@ def judge_difference(decision, legacy, target, mutant, settled):
             mutant,
             intended["clause"],
             intended["model"] + "#guard-dropped",
-            None,
+            _sha(GUARD_DROPPED.encode()),
         ),
         "settlement": (settled, SETTLED_CLAUSE, intended["model"], intended["sha256"]),
     }
@@ -382,11 +382,7 @@ def judge_difference(decision, legacy, target, mutant, settled):
             reasons.append(f"{role} evidence evaluates another clause")
         if evidence["model"] != model:
             reasons.append(f"{role} evidence is not from {model}")
-        digest_ = evidence.get("model_digest")
-        if content is None:
-            if not digest_ or digest_ == intended["sha256"]:
-                reasons.append(f"{role} evidence is not from a changed model")
-        elif digest_ != content:
+        if evidence.get("model_digest") != content:
             reasons.append(f"{role} evidence is not of the bound model content")
         if evidence.get("scope") != scope:
             reasons.append(
@@ -847,14 +843,22 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
 
     def test_obligation_is_computed_from_evidence(self):
         legacy, target, _ = self.decision_evidence()
-        # A "mutant" that changes nothing observable is not rejected, and the
-        # intended model itself is no mutant at all.
-        same = self.evidence(INTENDED, GUARD_DROPPED_MODEL)
-        self.assertIn(
-            "mutant evidence is not from a changed model",
-            judge_difference(DECISION, legacy, target, same, self.settled())["reasons"],
+        # Other content under the mutant's name does not stand in for it, even
+        # when it violates the clause.
+        for other in (INTENDED, LEGACY):
+            stand_in = self.evidence(other, GUARD_DROPPED_MODEL)
+            self.assertIn(
+                "mutant evidence is not of the bound model content",
+                judge_difference(
+                    DECISION, legacy, target, stand_in, self.settled()
+                )["reasons"],
+            )
+        # The obligation is computed: a bound mutant that satisfies the clause
+        # is not killed.
+        unkilled = dict(
+            self.evidence(INTENDED, GUARD_DROPPED_MODEL),
+            model_digest=_sha(GUARD_DROPPED.encode()),
         )
-        unkilled = self.evidence(INTENDED + "; no change\n", GUARD_DROPPED_MODEL)
         judged = judge_difference(DECISION, legacy, target, unkilled, self.settled())
         self.assertEqual(judged["status"], "open")
         self.assertIn(

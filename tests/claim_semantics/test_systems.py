@@ -359,6 +359,21 @@ class NativeSystemTests(unittest.TestCase):
             )
         self.assertEqual(compare_models(LEDGER, LEDGER, cases)["differences"], [])
 
+    def test_model_comparison_reports_different_commits_under_any_outcome(self):
+        # Both commit. Rejected admits nothing and aborted admits the pre-state
+        # for both, so only the models' own results differ.
+        other = WORKSPACE.replace('"item-closed"', '"wrong-event"')
+        cases = [
+            req("close", {"actor": "a", "id": "i"}, ITEMS, outcome)
+            for outcome in ("committed", "rejected", "aborted", "unknown")
+        ]
+        differences = compare_models(WORKSPACE, other, cases)["differences"]
+        self.assertEqual([d["case"] for d in differences], [0, 1, 2, 3])
+        for difference in differences:
+            self.assertNotEqual(
+                difference["decision"]["left"], difference["decision"]["right"]
+            )
+
     def test_postcondition_conservation_and_integer_overflow(self):
         mutant = LEDGER.replace(
             '[int-add [lookup "wallet" [argument "to"] "balance"] [argument "amount"]]',
@@ -510,10 +525,26 @@ class NativeSystemTests(unittest.TestCase):
             self.assertTrue(right["matches"])
             self.assertEqual(right["faults"], ["none", "abort", "lose-outcome"])
             self.assertTrue(recheck(LEDGER, right["certificate"]))
-            self.assertIn(
-                "definite-fail-v1:adapter:" + digest(right["adapter"]),
-                right["certificate"]["evaluation"]["results"][0]["assumptions"],
+            who = "adapter:" + digest(
+                {"adapter": right["adapter"], "faults": right["faults"]}
             )
+            results = right["certificate"]["evaluation"]["results"]
+            # Every verdict, not only a fail, rests on the adapter's report.
+            for result in results:
+                self.assertIn("reported-outcome-v1:" + who, result["assumptions"])
+            self.assertIn("definite-fail-v1:" + who, results[0]["assumptions"])
+            # Changing or dropping the name no longer reproduces.
+            for edit in (
+                lambda e: e.update(classifier="adapter:other"),
+                lambda e: e.pop("classifier"),
+            ):
+                forged = copy.deepcopy(right["certificate"])
+                edit(forged["evaluation"])
+                forged["sha256"] = digest(
+                    {k: v for k, v in forged.items() if k != "sha256"}
+                )
+                with self.assertRaisesRegex(OperationError, "reproduction"):
+                    recheck(LEDGER, forged)
             for wrong in (["fail", ["rejected", "other-reason"]], ["ok"]):
                 report = run(wrong)
                 self.assertFalse(report["matches"], wrong)
@@ -556,7 +587,25 @@ class NativeSystemTests(unittest.TestCase):
                 )["adapter"]
 
             declared = {name: identity([name]) for name in (str(parts), str(dependency))}
-            self.assertNotIn("artifacts", identity(()))
+            plain = run_adapter(WORKSPACE, [call], command)
+            self.assertEqual(
+                set(plain), {"format", "adapter", "certificate", "matches"}
+            )
+            self.assertNotIn("artifacts", plain["adapter"])
+            self.assertFalse(
+                {"case_errors", "classifier"} & set(plain["certificate"]["evaluation"])
+            )
+            # A directory that cannot be listed is refused, not skipped.
+            closed = parts / "closed"
+            closed.mkdir()
+            (closed / "inside").write_text("x")
+            closed.chmod(0o100)
+            try:
+                if os.geteuid() != 0:
+                    with self.assertRaisesRegex(OperationError, "cannot be listed"):
+                        identity([str(parts)])
+            finally:
+                closed.chmod(0o700)
             dependency.write_text("two")
             for name, before in declared.items():
                 self.assertNotEqual(identity([name]), before)
