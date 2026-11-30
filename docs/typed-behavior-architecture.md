@@ -13,10 +13,11 @@ same definition for simulation, legal scenario generation, model proofs,
 implementation conformance, and migration decisions. capcov's evidence machinery
 records exactly which obligations have been established, under which assumptions.
 
-The working consumer has approximately 230 API paths, PHP/MySQL legacy behavior,
-and a Go/PostgreSQL replacement, with DocDB and Redis. Public capcov supplies the
-language, interpreters, checkers and adapter contracts; application-specific
-models, schemas, decisions and execution evidence belong in the consumer repo.
+CapCov assumes no source language, target language, store or wire format. Public
+capcov supplies the language, interpreters, checkers and adapter contracts;
+application-specific choices, models, schemas, decisions and execution evidence
+belong in the consumer repo. See the
+[example applications](example-applications/README.md).
 
 The reusable result is a behavioral verification system. Port qualification is
 one application. Basic-block analysis is another possible producer of evidence;
@@ -160,7 +161,7 @@ implementation history is allowed by the relevant model. Testing establishes thi
 only for the exercised histories. General refinement requires a simulation or
 other justified correspondence argument over implementation transitions, including
 hidden/stuttering transitions where used. Testing the Shen model cannot supply
-that argument for arbitrary PHP or Go code.
+that argument for arbitrary implementation code.
 
 Trace inclusion alone can admit an implementation that never completes a request.
 Add explicit enabledness, supported-operation, response/progress and fairness

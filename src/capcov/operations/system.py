@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import itertools
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -35,6 +36,28 @@ V1_OUTCOMES = ("committed", "rejected", "aborted", "unknown")
 # The assumption a result carries when its request names a fail outcome: the
 # request API forces outcomes, so the request itself is the classifier.
 DEFINITE_FAIL = "definite-fail-v1:request"
+MAX_ARTIFACT_ENTRIES = 10000
+# capcov-system-adapter-v2: the outcome kinds a target may report under each
+# fault the harness asks it to apply. Without this a target could report "info"
+# or "aborted" for anything and admit an unchanged state.
+FAULT_OUTCOMES = {
+    "none": ("ok", "rejected"),
+    "abort": ("aborted",),
+    "lose-outcome": ("info",),
+}
+# Runtime errors of one command's evaluation, by the exact message the Shen
+# libraries raise. Only these become an error row under case_errors; anything
+# else (bad argument names, undeclared command, invalid initial state, a
+# runtime fault) still fails the whole batch.
+MODEL_ERRORS = {
+    "system: integer overflow": "integer-overflow",
+    "system: invalid integer": "invalid-integer",
+    "system: empty integer": "empty-integer",
+    "system: noncanonical or out-of-range integer": "noncanonical-integer",
+    "system: lookup row missing": "lookup-row-missing",
+    "system: unbound argument or field": "unbound-name",
+    "system: action fuel exhausted": "fuel-exhausted",
+}
 
 
 def canonical(value):
@@ -291,8 +314,52 @@ def _request(request, fuel):
     )
 
 
-def evaluate(source, requests, *, fuel=1024, timeout=60):
-    """Evaluate up to 256 independent requests in one native process, fail closed."""
+def _case_error_definition():
+    clauses = "\n".join(
+        # Patterns must be literals; both strings are constants above.
+        f'  "{message}" -> ["error" "{name}"]'
+        for message, name in MODEL_ERRORS.items()
+    )
+    return f"(define capcov.case-error\n{clauses}\n  Other -> (error Other))\n"
+
+
+def _error_row(row):
+    return (
+        isinstance(row, list)
+        and len(row) == 2
+        and row[0] == "error"
+        and isinstance(row[1], str)
+    )
+
+
+def evaluate(
+    source,
+    requests,
+    *,
+    fuel=1024,
+    timeout=60,
+    case_errors=False,
+    classifier=None,
+):
+    """Evaluate up to 256 independent requests in one native process, fail closed.
+
+    With case_errors, a request whose evaluation raises one of MODEL_ERRORS
+    yields {"error": name, "observed_matches": None, "trace_valid": None}
+    and the other requests are still evaluated. Such a row decides nothing:
+    it is neither a match nor a rejection.
+
+    classifier names who judged a fail outcome (definite-fail-v1:<classifier>);
+    by default the request itself. When given, every bridged result also carries
+    reported-outcome-v1:<classifier>: the verdict rests on what that party said
+    happened. A certificate reproduces this name; it does not authenticate it.
+    """
+    if type(case_errors) is not bool:
+        raise TypeError("case_errors must be a bool")
+    if classifier is not None:
+        _identity_string(classifier, "classifier id")
+    definite_fail = (
+        DEFINITE_FAIL if classifier is None else "definite-fail-v1:" + classifier
+    )
     if type(fuel) is not int or not 1 <= fuel <= 4096:
         raise OperationError("fuel must be an integer in 1..4096")
     if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
@@ -303,6 +370,11 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
         raise OperationError("request batch exceeds 4 MiB")
     program = _term(source)
     terms = [_request(r, fuel) for r in requests]
+    if case_errors:
+        terms = [
+            f"(trap-error {term} (/. E (capcov.case-error (error-to-string E))))"
+            for term in terms
+        ]
     impl, launcher, binary = _native_shen()
     root = resources.files("capcov.operations").joinpath("shen")
     libs = {n: root.joinpath(n).read_bytes() for n in SYSTEM_LIBRARIES}
@@ -315,7 +387,9 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
         driver = directory / "driver.shen"
         driver.write_text(
             loads
-            + "\n(tc +)\n(let M "
+            + "\n"
+            + (_case_error_definition() if case_errors else "")
+            + "(tc +)\n(let M "
             + program
             + "\n"
             + "(if (caps.typechecks? M) (capop.print-result ["
@@ -352,7 +426,9 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
                 "trace_valid",
             )
             results = [
-                dict(
+                {"error": row[1], "observed_matches": None, "trace_valid": None}
+                if case_errors and _error_row(row)
+                else dict(
                     zip(
                         keys + (("assumptions",) if bridged(request) else ()),
                         row,
@@ -362,15 +438,25 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
                 for request, row in zip(requests, values)
             ]
             for request, result in zip(requests, results):
-                if _fails(request):
+                if (
+                    classifier is not None
+                    and "error" not in result
+                    and bridged(request)
+                ):
+                    result["assumptions"] = [
+                        *result["assumptions"],
+                        "reported-outcome-v1:" + classifier,
+                    ]
+                if "error" not in result and _fails(request):
                     # A fail outcome means "nothing happened" only under
                     # definite-fail-v1 (section 4.1); say so.
-                    result["assumptions"] = [*result["assumptions"], DEFINITE_FAIL]
+                    result["assumptions"] = [*result["assumptions"], definite_fail]
         except (ValueError, TypeError) as exc:
             raise OperationError("malformed native system response") from exc
     for request, result in zip(requests, results):
-        verify_effects(request["state"], result, request.get("invocation"))
-    return {
+        if "error" not in result:
+            verify_effects(request["state"], result, request.get("invocation"))
+    evaluation = {
         "format": "capcov-system-evaluation-v1",
         "basis": "finite-system-model",
         "model": _sha(source.encode()),
@@ -383,6 +469,13 @@ def evaluate(source, requests, *, fuel=1024, timeout=60):
         "libraries": {n: _sha(b) for n, b in libs.items()},
         "results": results,
     }
+    # Recorded only when used, so a default evaluation is unchanged (gate G5)
+    # and recheck can reproduce the mode.
+    if case_errors:
+        evaluation["case_errors"] = True
+    if classifier is not None:
+        evaluation["classifier"] = classifier
+    return evaluation
 
 
 def wire_state(rows):
@@ -616,8 +709,17 @@ def explore(
     return campaign
 
 
-def certify(source, requests, *, fuel=1024, timeout=60):
-    result = evaluate(source, requests, fuel=fuel, timeout=timeout)
+def certify(
+    source, requests, *, fuel=1024, timeout=60, case_errors=False, classifier=None
+):
+    result = evaluate(
+        source,
+        requests,
+        fuel=fuel,
+        timeout=timeout,
+        case_errors=case_errors,
+        classifier=classifier,
+    )
     payload = {
         "format": "capcov-system-certificate-v1",
         "requests": copy.deepcopy(requests),
@@ -644,6 +746,8 @@ def recheck(source, certificate, *, timeout=60):
         certificate["requests"],
         fuel=certificate["evaluation"]["fuel"],
         timeout=timeout,
+        case_errors=certificate["evaluation"].get("case_errors", False),
+        classifier=certificate["evaluation"].get("classifier"),
     )
     if fresh != certificate["evaluation"]:
         raise OperationError("certificate reproduction mismatch")
@@ -838,14 +942,23 @@ def compare_models(left, right, requests, *, fuel=1024, timeout=60):
     b = evaluate(right, requests, fuel=fuel, timeout=timeout)
     differences = []
     for i, (x, y) in enumerate(zip(a["results"], b["results"])):
-        # Admissibility is outcome-sensitive; diagnostics are not observations.
+        # Each model's own decision is compared too: v1 outcomes admit any
+        # rejection label, so equal admissible sets can hide a different one.
+        # Action and trace names are not compared.
+        # The slice is a rejection's label, or a commit's state and effects: a
+        # request outcome that admits only the pre-state, or nothing, would
+        # otherwise hide them.
+        own = tuple(r["transition"][:3] for r in (x, y))
+        # Admissibility is outcome-sensitive.
         ax = [r[1:3] for r in x["admissible"]]
         by = [r[1:3] for r in y["admissible"]]
         # The same admissible set under different assumptions is a different
         # answer (spec 4.6); v1 results carry none and compare as before.
         assumed = (x.get("assumptions"), y.get("assumptions"))
-        if ax != by or assumed[0] != assumed[1]:
+        if ax != by or assumed[0] != assumed[1] or own[0] != own[1]:
             difference = {"case": i, "request": requests[i], "left": ax, "right": by}
+            if own[0] != own[1]:
+                difference["decision"] = {"left": own[0], "right": own[1]}
             if assumed != (None, None):
                 difference["assumptions"] = {"left": assumed[0], "right": assumed[1]}
             differences.append(difference)
@@ -858,25 +971,38 @@ def compare_models(left, right, requests, *, fuel=1024, timeout=60):
     }
 
 
-def run_adapter(source, requests, command, *, fuel=1024, timeout=60):
-    """Drive a caller-selected JSON adapter; compare its observations in Shen.
+def _artifact_digest(path):
+    """Content digest of a declared file, or of every file under a directory.
 
-    Each process receives one case including the initial state. The adapter is
-    responsible for resetting/abstracting the target; no isolation is inferred.
+    Symbolic links and special files are refused: their content is not what
+    the name says it is.
     """
-    if (
-        not isinstance(command, list)
-        or not command
-        or not all(isinstance(x, str) for x in command)
-    ):
-        raise OperationError("adapter requires an executable argument vector")
-    if any("observed" in r or "trace" in r for r in requests):
-        raise OperationError("adapter requests cannot prepopulate observations")
-    if any(isinstance(r, dict) and bridged(r) for r in requests):
-        raise OperationError(
-            "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
-        )
-    evaluate(source, requests, fuel=fuel, timeout=timeout)
+    root = Path(path)
+    if root.is_symlink() or not (root.is_file() or root.is_dir()):
+        raise OperationError(f"adapter artifact is not a file or directory: {path}")
+    if root.is_file():
+        return _sha(root.read_bytes())
+    def unreadable(error):
+        raise OperationError(f"adapter artifact cannot be listed: {error.filename}")
+
+    files, seen = {}, 0
+    # os.walk reports a directory it cannot list; a glob would skip it silently.
+    for parent, directories, names in os.walk(root, onerror=unreadable):
+        for name in directories + names:
+            entry = Path(parent) / name
+            seen += 1
+            if seen > MAX_ARTIFACT_ENTRIES:
+                raise OperationError("adapter artifact directory has too many entries")
+            if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
+                raise OperationError(
+                    f"adapter artifact contains a link or special file: {entry}"
+                )
+            if entry.is_file():
+                files[entry.relative_to(root).as_posix()] = _sha(entry.read_bytes())
+    return digest(files)
+
+
+def _adapter_identity(command, artifacts):
     executable = shutil.which(command[0])
     if executable is None:
         raise OperationError("adapter executable unavailable")
@@ -889,12 +1015,126 @@ def run_adapter(source, requests, command, *, fuel=1024, timeout=60):
             if Path(p).is_file()
         },
     }
+    if artifacts:
+        identity["artifacts"] = {str(p): _artifact_digest(p) for p in artifacts}
+    return identity
+
+
+def _fault_case(case):
+    """A v2 case: what to run and which fault to apply, never what to expect."""
+    if (
+        not isinstance(case, dict)
+        or not {"command", "args", "state"} <= set(case)
+        or set(case) - {"command", "args", "state", "fault"}
+    ):
+        raise OperationError(
+            "capcov-system-adapter-v2 cases take command, args, state and optional fault"
+        )
+    fault = case.get("fault", "none")
+    if not isinstance(fault, str) or fault not in FAULT_OUTCOMES:
+        raise OperationError("fault must be one of " + ", ".join(FAULT_OUTCOMES))
+    return {
+        "command": case["command"],
+        "args": case["args"],
+        "state": case["state"],
+        "fault": fault,
+    }
+
+
+def _reported_outcome(outcome, fault):
+    """The target's outcome, held to what the applied fault allows."""
+    kind = None
+    if outcome in (["ok"], ["info"], ["fail", ["aborted"]]):
+        kind = outcome[-1] if outcome[0] != "fail" else "aborted"
+    elif (
+        isinstance(outcome, list)
+        and len(outcome) == 2
+        and outcome[0] == "fail"
+        and isinstance(outcome[1], list)
+        and len(outcome[1]) == 2
+        and outcome[1][0] == "rejected"
+        and isinstance(outcome[1][1], str)
+        and outcome[1][1]
+    ):
+        kind = "rejected"
+    if kind not in FAULT_OUTCOMES[fault]:
+        raise OperationError(
+            f"adapter outcome is not allowed under fault {fault!r}: "
+            f"expected {' or '.join(FAULT_OUTCOMES[fault])}"
+        )
+    return outcome
+
+
+def run_adapter(
+    source,
+    requests,
+    command,
+    *,
+    protocol=1,
+    artifacts=(),
+    case_errors=False,
+    fuel=1024,
+    timeout=60,
+):
+    """Drive a caller-selected JSON adapter; compare its observations in Shen.
+
+    Each process receives one case including the initial state. The adapter is
+    responsible for resetting/abstracting the target; no isolation is inferred.
+
+    Protocol 1 sends the request with its forced outcome and observes state and
+    effects, so a rejection label is not checked. Protocol 2 sends no outcome:
+    the adapter reports it, and Shen checks it, label included.
+
+    A request the model cannot evaluate stops the run before the adapter is
+    launched. With case_errors the adapter is driven for it too, which may
+    change the target, and the report lists it as unresolved.
+    """
+    if (
+        not isinstance(command, list)
+        or not command
+        or not all(isinstance(x, str) for x in command)
+    ):
+        raise OperationError("adapter requires an executable argument vector")
+    if protocol not in (1, 2):
+        raise OperationError("adapter protocol must be 1 or 2")
+    if not isinstance(requests, list):
+        raise OperationError("adapter requires a list of requests")
+    if protocol == 2:
+        sent = [_fault_case(r) for r in requests]
+        # The model run does not depend on the outcome; any valid one validates.
+        modelled = [
+            {k: v for k, v in dict(r, outcome=["ok"]).items() if k != "fault"}
+            for r in sent
+        ]
+    else:
+        if any("observed" in r or "trace" in r for r in requests):
+            raise OperationError("adapter requests cannot prepopulate observations")
+        if any(isinstance(r, dict) and bridged(r) for r in requests):
+            raise OperationError(
+                "capcov-system-adapter-v1 carries v1 requests only, no R02 outcome or invocation"
+            )
+        sent = modelled = requests
+    # The model and every request are validated before the adapter runs.
+    checked = evaluate(
+        source, modelled, fuel=fuel, timeout=timeout, case_errors=case_errors
+    )["results"]
+    errors = [
+        {"case": i, "error": r["error"]} for i, r in enumerate(checked) if "error" in r
+    ]
+    identity = _adapter_identity(command, artifacts)
+    # Under protocol 2 the adapter says what happened, under the faults it was
+    # asked to apply; the certificate's assumptions name both.
+    classifier = None
+    if protocol == 2:
+        faults = [r["fault"] for r in sent]
+        classifier = "adapter:" + digest({"adapter": identity, "faults": faults})
+    expected = {"state", "effects"} | ({"outcome"} if protocol == 2 else set())
     observed = []
-    for request in requests:
+    for request in sent:
         code, stdout, stderr = run_process(
             command,
             input_bytes=canonical(
-                {"protocol": "capcov-system-adapter-v1", "request": request}
+                {"protocol": f"capcov-system-adapter-v{protocol}", "request": request}
             ).encode(),
             timeout=timeout,
             max_output=MAX_BYTES,
@@ -905,14 +1145,26 @@ def run_adapter(source, requests, command, *, fuel=1024, timeout=60):
             observation = json.loads(stdout)
         except ValueError as exc:
             raise OperationError("adapter returned invalid JSON") from exc
-        if not isinstance(observation, dict) or set(observation) != {
-            "state",
-            "effects",
-        }:
-            raise OperationError("adapter response requires state and effects")
+        if not isinstance(observation, dict) or set(observation) != expected:
+            raise OperationError(
+                "adapter response requires " + ", ".join(sorted(expected))
+            )
+        if protocol == 2:
+            outcome = _reported_outcome(observation.pop("outcome"), request["fault"])
+            request = {k: v for k, v in request.items() if k != "fault"}
+            request["outcome"] = outcome
         observed.append(dict(request, observed=observation))
-    certificate = certify(source, observed, fuel=fuel, timeout=timeout)
-    return {
+    if _adapter_identity(command, artifacts) != identity:
+        raise OperationError("adapter changed during harness run")
+    certificate = certify(
+        source,
+        observed,
+        fuel=fuel,
+        timeout=timeout,
+        case_errors=bool(errors),
+        classifier=classifier,
+    )
+    report = {
         "format": "capcov-system-harness-v1",
         "adapter": identity,
         "certificate": certificate,
@@ -920,6 +1172,13 @@ def run_adapter(source, requests, command, *, fuel=1024, timeout=60):
             r["observed_matches"] is True for r in certificate["evaluation"]["results"]
         ),
     }
+    if protocol == 2:
+        # The certificate holds the reported outcomes; keep what was applied.
+        report["protocol"] = "capcov-system-adapter-v2"
+        report["faults"] = faults
+    if errors:
+        report["model_errors"] = errors
+    return report
 
 
 def main(argv=None):
@@ -945,16 +1204,45 @@ def main(argv=None):
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--other", type=Path)
     parser.add_argument("--adapter", nargs="+")
+    parser.add_argument(
+        "--adapter-protocol",
+        type=int,
+        choices=(1, 2),
+        default=1,
+        help="harness: 2 has the adapter report its outcome, label included",
+    )
+    parser.add_argument(
+        "--adapter-artifact",
+        action="append",
+        default=[],
+        help="file or directory the adapter depends on, bound into its identity",
+    )
     parser.add_argument("--out", type=Path)
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--fuel", type=int, default=1024)
+    parser.add_argument(
+        "--case-errors",
+        action="store_true",
+        help="evaluate/certify/harness: report a model error per request (exit 2);"
+        " harness also drives the adapter for such a request",
+    )
     args = parser.parse_args(argv)
     try:
         source = args.spec.read_text()
         payload = json.loads(args.input.read_text())
         code = 0
+        if args.case_errors and args.mode not in ("evaluate", "certify", "harness"):
+            raise OperationError(
+                "--case-errors applies to evaluate, certify and harness"
+            )
         if args.mode == "evaluate":
-            result = evaluate(source, payload, fuel=args.fuel, timeout=args.timeout)
+            result = evaluate(
+                source,
+                payload,
+                fuel=args.fuel,
+                timeout=args.timeout,
+                case_errors=args.case_errors,
+            )
             code = int(
                 any(
                     r["observed_matches"] is False or r["trace_valid"] is False
@@ -963,11 +1251,24 @@ def main(argv=None):
             )
         elif args.mode == "harness":
             result = run_adapter(
-                source, payload, args.adapter, fuel=args.fuel, timeout=args.timeout
+                source,
+                payload,
+                args.adapter,
+                protocol=args.adapter_protocol,
+                artifacts=args.adapter_artifact,
+                case_errors=args.case_errors,
+                fuel=args.fuel,
+                timeout=args.timeout,
             )
-            code = int(not result["matches"])
+            code = 2 if "model_errors" in result else int(not result["matches"])
         elif args.mode == "certify":
-            result = certify(source, payload, fuel=args.fuel, timeout=args.timeout)
+            result = certify(
+                source,
+                payload,
+                fuel=args.fuel,
+                timeout=args.timeout,
+                case_errors=args.case_errors,
+            )
             code = int(
                 any(
                     r["observed_matches"] is False or r["trace_valid"] is False
@@ -1013,6 +1314,13 @@ def main(argv=None):
                 timeout=args.timeout,
             )
             code = int(bool(result["differences"]))
+        evaluation = (
+            result.get("evaluation", result)
+            if args.case_errors and args.mode != "harness"
+            else {}
+        )
+        if any("error" in r for r in evaluation.get("results", [])):
+            code = 2
         text = json.dumps(result, indent=2, sort_keys=True) + "\n"
         if args.out:
             args.out.write_text(text)

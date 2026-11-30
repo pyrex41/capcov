@@ -286,14 +286,17 @@ implementation). Model results also record `depth` and
 transition, or explore stopping when its frontier empties) are counted as
 `truncated`, not dropped.
 
-A difference is `accepted` only when the decision is approved and bound to
-both clause ids and both models, and the legacy, target and guard-dropped
-mutant evidence each come from a `model` executor, evaluate the intended
-clause on the model the decision names, carry a scope digest of the explored
+A difference is `accepted` only when the decision is approved, bound to both
+clause ids and the content digests of both models, and lists every required
+check; and the legacy, target, guard-dropped mutant and target settlement
+evidence each come from a `model` executor, evaluate their clause on the bound
+content (the mutant on the guard-dropped content the probe builds), carry a scope digest of the explored
 initial state and schedule equal to the decision's, and have at least one
 complete and no truncated history. The obligation checks are computed from
-that evidence. A target that violates the intended clause is `rejected`, and
-agreement with legacy on that violation is reported.
+that evidence. A target that violates the intended clause or leaves a sent job
+undelivered is `rejected`, and agreement with legacy on a violation is
+reported. A target that never delivers satisfies at-most-once; settlement is
+what refuses it.
 
 Delivery attempts are counted by intent id when an effect carries one, and
 otherwise by payload, labelled `payload-fallback`; the current IR always
@@ -319,6 +322,7 @@ Families: `MigrationDecisionRecordTests`, `FakeExecutorTests` and
 | M5: decision with missing approval provenance | same, and `test_m5_missing_approval_provenance_keeps_the_decision_open` | model / none | open |
 | Evidence not bound to the decision: wrong clause, fake as legacy, other schedule, mutant not killed | `test_wrong_clause_is_not_accepted`, `test_fake_as_legacy_is_not_accepted`, `test_scope_mismatch_from_a_different_schedule_stays_open`, `test_obligation_is_computed_from_evidence` | model, fake | open |
 | No vacuous pass: a target that rejects the retry | `test_target_that_rejects_the_retry_is_not_accepted`, `test_no_complete_history_is_unresolved_not_satisfied` | model | open; `unresolved` |
+| A target that never delivers; other model content under the bound name | `test_target_that_never_delivers_is_rejected`, `test_other_model_content_under_the_same_name_is_not_accepted` | model | rejected; open |
 | Guard-dropping target mutant; legacy and target agreeing on a violation is still reported | `test_guard_dropping_target_mutant_is_rejected` | model | rejected |
 | M1 double delivery on `ok` | `test_m1_fake_double_delivery_on_ok_violates_the_intended_clause`, `test_m1_fake_double_delivery_is_rejected_by_the_legacy_model` | fake, model | rejected |
 | H1 `send info; send ok; ack ok`, truth 2 deliveries | `test_h1_info_then_ok_retry_two_deliveries`, `test_h1_truth_two_deliveries_from_the_fake` | model, fake | legacy finding; intended violation |

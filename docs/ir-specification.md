@@ -692,6 +692,9 @@ of the campaign, the union of its results' assumptions: the model's, plus
 `definite-fail-v1:request` when some call fails. The v1 adapter protocols
 (`capcov-system-adapter-v1`, `capcov-scenario-adapter-v1`) carry v1 requests
 only; R02 outcomes reach adapters with `capcov-scenario-adapter-v2` (PR 4).
+`capcov-system-adapter-v2` is the single-request exception: the adapter reports
+a command's R02 outcome, without intent or invocation identity
+(`docs/system-specifications.md`). It has no histories or observation cuts.
 A system `[system N As Ts Cs Ps]` is evaluated like its v1 form, with
 R-ASSUME as a side condition of `caps.scoped?`: `As` names only
 `info-in-place-v1`, `atomic-publish-v1`, `single-landing-v1`, each once, and

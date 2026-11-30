@@ -28,8 +28,8 @@ migration, not a single delete operation or a collection of disconnected demos:
 8. Repeat this for all inventoried behavior and invalidate affected evidence when
    code, specifications, adapters or checker semantics change.
 
-The working application context is roughly 230 API paths, a PHP/MySQL legacy
-system and a Go/PostgreSQL target, with DocDB and Redis. The exact inventory,
+The application supplies its languages, stores and wire formats; see the
+[example applications](example-applications/README.md). The exact inventory,
 semantics and deployment contracts must be obtained from the consuming
 repository. The existing specifications are valuable input, not presumed truth.
 
@@ -75,7 +75,7 @@ unbounded unreachability proof.
   judgments; ordinary function types or structurally typed proof records are
   insufficient. Current implementation supports only part of this design.
 * Model correctness, implementation conformance and migration preservation are
-  separate obligations. Proofs about a model do not prove the PHP or Go program.
+  separate obligations. Proofs about a model do not prove the implemented program.
   Preserve raw observations and check concrete-to-domain mappings. Safety trace
   inclusion needs additional enabledness/progress obligations to exclude vacuity.
 * Legacy, intended and migration artifacts have independent identities. Approved
@@ -489,11 +489,11 @@ sessions, reset mismatch, deployment drift and cleanup failure. Prove isolation
 through independent observations; an adapter's `controls` declaration is not
 sufficient evidence of enforcement.
 
-### W6b: SQL and effect journals
+### W6b: Transactional stores and effect journals
 
-Provide generic PostgreSQL and MySQL integration points, with actual seed/read
-mappings in the consuming repository. Test against pinned real services, not
-only SQLite. Exercise transaction rollback, committed-but-response-lost outcomes,
+Provide generic integration points for transactional stores, with actual
+seed/read mappings in the consuming repository. Test against the consumer's
+pinned real services, not only an embedded substitute. Exercise transaction rollback, committed-but-response-lost outcomes,
 uniqueness, foreign keys, concurrent writes and schema-version drift.
 
 Use ordered journal/outbox records with step/attempt/transaction identity. Distinguish
@@ -501,7 +501,7 @@ logical effects, attempts and acknowledgments. Do not reconstruct effect order
 from final-state diffs or deduplicate away the behavior being tested. Specify
 journal completeness and cursor boundaries as evidence-producing contracts.
 
-### W6c: Redis, DocDB and queues
+### W6c: Further stores and queues
 
 Define per-run namespace ownership, TTL/clock handling, read consistency,
 background-worker drain/barrier behavior and external message capture. Integrate
@@ -577,7 +577,7 @@ linearization exists; incomplete histories that remain unresolved.
 **Changes:** R19 (§17). <!-- generated: roadmap-deps wp=W9 -->
 
 Build a canonical inventory in the consuming repository, starting with the
-reported 230 routes and reconciling the actual count. Include route variants,
+consumer's reported entry points and reconciling the actual count. Include route variants,
 authorization roles, validation branches, jobs, timers, events and dependencies.
 A path count alone is not behavioral coverage.
 
@@ -688,12 +688,12 @@ The table is generated from [roadmap-deps.json](roadmap-deps.json).
 | R06 | Typed claims, authority and pack migration (W2) | R04 | — | none | Differential admission and occurrence checks |
 | R07 | Shared simulator, typed generation and conformance monitor (B3) | R04, R05 | — | model, fake | Cross-interpretation and ambiguity checks on the supported fragment |
 | R08 | Enforced leases, fencing and server lifecycle (W6) | R01 | — | fake, real-service | Crash, expiry, cleanup and isolation suite |
-| R09 | Real SQL transaction/journal adapters and domain maps (W6) | R03, R08 | — | real-service | Real MySQL/PostgreSQL outcome tests |
+| R09 | Real transactional-store journal adapters and domain maps (W6) | R03, R08 | — | real-service | Real-service outcome tests on the consumer's pinned transactional store |
 | R10 | Migration decisions and three-way workflow on available capabilities (B4) | R07 | — | model, fake | Transfer/outbox/retry fixture: duplicate effect detected in a history with an indeterminate step, approved change checked, target mutant rejected; conservation is bounded per-transition checking, not proof |
 | R11 | Sorted quantifier/equality kernel (W4) | R04, R05 | — | none | Binder/eigenvariable/definedness adversarial checks |
 | R12 | Structural induction, arithmetic and resource lemmas (W4) | R11 | — | none | Constructor coverage, range/conservation proofs |
 | R13 | Cross-key, domain-changing and nested completion (W5) | R12 | — | model | Valid proofs and invalid-frame countercases |
-| R14 | Redis/DocDB/queues and consistent observation cuts (W6) | R09 | — | real-service | Real-service barriers and journal completeness |
+| R14 | Further stores, queues and consistent observation cuts (W6) | R09 | — | real-service | Real-service barriers and journal completeness |
 | R15 | Controlled choices, uncertainty and durable replay (W7) | R07, R09 | R14 if `multi-store-observation` | model, fake, real-service | Fresh-environment fault replay |
 | R16 | Causal minimization and Antithesis round trip (W7) | R15 | — | fake, real-service | Reduced reproducible failures and imported evidence |
 | R10q | Three-way qualification of the transfer/outbox/retry fixture (B4) | R10, R12, R16 | — | model, fake, real-service | R10 fixture against real-service adapters with conservation proved, failure replayed in a fresh environment and minimized; replay identity drift detected |

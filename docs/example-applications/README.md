@@ -1,0 +1,34 @@
+# Example applications
+
+CapCov does not assume a source language, target language, store or wire format.
+An application supplies those choices. These pages describe applications of
+CapCov and what each one has to provide; nothing in them is a requirement of the
+engine, and none of them is a validation record.
+
+| Application | Legacy | Replacement | State |
+| --- | --- | --- | --- |
+| [Relational service rewrite](php-to-go-postgres.md) | PHP/MySQL service | Go/PostgreSQL service | The consumer that shaped the roadmap; its models and evidence are private |
+| [Effect-typed rewrite with a frontend](php-to-koka-effect.md) | PHP application | Koka backend, TypeScript/JavaScript frontend using Effect | Illustrative; nothing is built |
+
+## What every application supplies
+
+| Part | Owner |
+| --- | --- |
+| Operations: the boundary of the incumbent | Application |
+| Observation: what a caller and the outside world can see, mapped without hiding effects | Application, reviewed |
+| Models and migration decisions | Application |
+| Adapters that drive an implementation and report what happened | Application |
+| Assumptions about the runtime, and the tests that support them | Application |
+| Comparison, checking, evidence identity and gates | CapCov |
+
+## What CapCov can observe today
+
+| Layer | Input and output | Limit |
+| --- | --- | --- |
+| Capability coverage and flows | Routes, commands, stages, entities; browser scenarios | Reachability and declared assertions, not behavior equivalence |
+| [Boundary vectors](../../skills/capcov-vectors/SKILL.md) | HTTP or shell requests, responses, store changes | Two request kinds; the supplied stores are MySQL, MongoDB, Redis and S3 |
+| [System models](../system-specifications.md) | String arguments in; table rows, ordered effects and a rejection label out | No return values, nulls, richer types or user interfaces |
+
+The system-model row is the narrowest. Arbitrary observables, return values
+first ([IR specification](../ir-specification.md), section 11, open question 2),
+are the next design item for that layer. It is not designed yet.

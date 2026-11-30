@@ -37,7 +37,7 @@ import tempfile
 import unittest
 
 from capcov.faults.history import Result
-from capcov.operations import OperationError, _string
+from capcov.operations import OperationError, _sha, _string
 from capcov.operations.scenarios import _payload
 from capcov.operations.system import _effect_terms, _request, _term, digest
 
@@ -60,6 +60,14 @@ DELIVERY = "delivery-attempt"
 BOUNDED = "explicit-bounded-domain"
 OBSERVED = "fake-observation"
 GUARD_DROPPED_MODEL = DECISION["intended"]["model"] + "#guard-dropped"
+# Every decision carries at least these. A record may add checks, which stay
+# unpassed until the judge computes them; it may not drop one.
+REQUIRED_CHECKS = (
+    "legacy-counterexample-violates-intended",
+    "target-satisfies-intended",
+    "target-delivers-every-sent-job",
+    "guard-dropping-mutant-rejected",
+)
 
 # The intended model's idempotency guard. Dropping it is the target mutant.
 GUARD = '[choose [equal [lookup "job" [argument "id"] "status"] [literal "attempted"]]'
@@ -76,6 +84,8 @@ def mutate(source, old, new):
 
 # Target mutant: the dedupe guard never fires, so a retry publishes again.
 GUARD_DROPPED = mutate(INTENDED, GUARD, "[choose [no]")
+# A target that never delivers: at most once holds, vacuously.
+NEVER_DELIVERS = mutate(INTENDED, '[[named "send" ' + PUBLISH + "]\n      [named", "[[named")
 # A target that rejects the retry instead of answering it idempotently.
 RETRY_REJECTED = mutate(
     INTENDED,
@@ -167,7 +177,15 @@ def deliveries(history, kind=DELIVERY):
 
 
 def at_most_once(
-    executor, model, runs, *, truncated=0, scope=None, depth=None, basis=BOUNDED
+    executor,
+    model,
+    runs,
+    *,
+    truncated=0,
+    scope=None,
+    depth=None,
+    basis=BOUNDED,
+    model_digest=None,
 ):
     """INTENDED_CLAUSE over every history: no delivery identity counted twice.
 
@@ -189,10 +207,21 @@ def at_most_once(
         scope=scope,
         depth=depth,
         basis=basis,
+        model_digest=model_digest,
     )
 
 
-def every_send_delivered(executor, model, runs, jobs, *, truncated=0, depth=None):
+def every_send_delivered(
+    executor,
+    model,
+    runs,
+    jobs,
+    *,
+    truncated=0,
+    scope=None,
+    depth=None,
+    model_digest=None,
+):
     """SETTLED_CLAUSE: each sent job's delivery is attempted at least once.
 
     Counted as total deliveries against distinct jobs sent (payload fallback:
@@ -209,8 +238,11 @@ def every_send_delivered(executor, model, runs, jobs, *, truncated=0, depth=None
         histories=len(runs),
         truncated=truncated,
         witness=short[0] if short else None,
+        jobs=jobs,
+        scope=scope,
         depth=depth,
         basis=BOUNDED,
+        model_digest=model_digest,
     )
 
 
@@ -236,6 +268,18 @@ def decision_scope_key(decision):
     return scope_key(decision["scope"]["initial"], scope_schedule(decision["scope"]))
 
 
+def sent_jobs(decision):
+    """How many distinct jobs the decision's schedule sends."""
+    return len(
+        {
+            c["args"]["id"]
+            for level in decision["scope"]["schedule"]
+            for c in level
+            if c["command"] == "send"
+        }
+    )
+
+
 def decision_problems(decision):
     """Why a decision record cannot accept a difference; [] when it can."""
     if not isinstance(decision, dict):
@@ -250,6 +294,8 @@ def decision_problems(decision):
     for side in ("legacy", "intended"):
         if not (decision.get(side) or {}).get("model"):
             problems.append(f"decision names no {side} model")
+        if not (decision.get(side) or {}).get("sha256"):
+            problems.append(f"decision binds no {side} model content")
     scope = decision.get("scope")
     if (
         not isinstance(scope, dict)
@@ -278,45 +324,67 @@ def decision_problems(decision):
         or not obligation.get("checks")
     ):
         problems.append("decision has no replacement obligation")
+    else:
+        for check in REQUIRED_CHECKS:
+            if check not in obligation["checks"]:
+                problems.append(f"decision omits required check: {check}")
     return problems
 
 
-def judge_difference(decision, legacy, target, mutant):
+def judge_difference(decision, legacy, target, mutant, settled):
     """accepted | open | rejected for one legacy/target difference.
 
-    A target that violates the intended clause is rejected, even when legacy
-    violates it too: agreement on a violation is still reported. Acceptance
-    needs an approved decision, and legacy, target and guard-dropped mutant
-    evidence that each come from a model executor, evaluate the decision's
-    intended clause on the model the decision names, cover the decision's
-    observation scope (digest of the explored initial state and schedule) with
-    at least one complete history and no truncated one. The obligation checks
-    are computed here from that evidence, never supplied by the caller.
+    A target that violates the intended clause, or leaves a sent job
+    undelivered, is rejected, even when legacy violates the clause too:
+    agreement on a violation is still reported. Acceptance needs an approved
+    decision, and legacy, target, guard-dropped mutant and target settlement
+    evidence that each come from a model executor, evaluate their clause on the
+    model content the decision binds (the mutant: different content), cover the
+    decision's observation scope (digest of the explored initial state and
+    schedule) with at least one complete history and no truncated one. The
+    obligation checks are computed here from that evidence, never supplied by
+    the caller. Settlement counts total deliveries per history, so a scope
+    whose every send may end with nothing committed cannot be accepted.
     """
-    for evidence in (legacy, target, mutant):
+    for evidence in (legacy, target, mutant, settled):
         if evidence["executor"] not in EXECUTORS:
             raise ValueError("evidence without an executor class")
-    if target["verdict"] == "violated":
+    if "violated" in (target["verdict"], settled["verdict"]):
         return {"status": "rejected", "legacy_agrees": legacy["verdict"] == "violated"}
     reasons = decision_problems(decision)
     if reasons:
         return {"status": "open", "reasons": reasons}
     scope = decision_scope_key(decision)
-    expected = {
-        "legacy": decision["legacy"]["model"],
-        "target": decision["intended"]["model"],
-        "mutant": decision["intended"]["model"] + "#guard-dropped",
+    intended = decision["intended"]
+    # role: evidence, clause, model name, model content (None: not the intended)
+    roles = {
+        "legacy": (
+            legacy,
+            intended["clause"],
+            decision["legacy"]["model"],
+            decision["legacy"]["sha256"],
+        ),
+        "target": (target, intended["clause"], intended["model"], intended["sha256"]),
+        "mutant": (
+            mutant,
+            intended["clause"],
+            intended["model"] + "#guard-dropped",
+            _sha(GUARD_DROPPED.encode()),
+        ),
+        "settlement": (settled, SETTLED_CLAUSE, intended["model"], intended["sha256"]),
     }
-    for role, evidence in (("legacy", legacy), ("target", target), ("mutant", mutant)):
+    for role, (evidence, clause, model, content) in roles.items():
         if evidence["executor"] != "model":
             reasons.append(
                 f"{role} evidence is from executor {evidence['executor']}, not model"
             )
-        if evidence["clause"] != decision["intended"]["clause"]:
+        if evidence["clause"] != clause:
             reasons.append(f"{role} evidence evaluates another clause")
-        if evidence["model"] != expected[role]:
-            reasons.append(f"{role} evidence is not from {expected[role]}")
-        if evidence["scope"] != scope:
+        if evidence["model"] != model:
+            reasons.append(f"{role} evidence is not from {model}")
+        if evidence.get("model_digest") != content:
+            reasons.append(f"{role} evidence is not of the bound model content")
+        if evidence.get("scope") != scope:
             reasons.append(
                 f"{role} evidence is outside the decision's observation scope"
             )
@@ -325,10 +393,13 @@ def judge_difference(decision, legacy, target, mutant):
                 f"{role} evidence does not cover the scope: {evidence['histories']} complete, "
                 f"{evidence['truncated']} truncated histories"
             )
+    if settled.get("jobs") != sent_jobs(decision):
+        reasons.append("settlement evidence counts other jobs than the scope sends")
     if not reasons:
         computed = {
             "legacy-counterexample-violates-intended": legacy["verdict"] == "violated",
             "target-satisfies-intended": target["verdict"] == "satisfied",
+            "target-delivers-every-sent-job": settled["verdict"] == "satisfied",
             "guard-dropping-mutant-rejected": mutant["verdict"] == "violated",
         }
         for check in decision["obligation"]["checks"]:
@@ -428,6 +499,21 @@ class MigrationDecisionRecordTests(unittest.TestCase):
             d = dict(DECISION, **{key: value})
             with self.subTest(key=key, value=value):
                 self.assertTrue(decision_problems(d))
+
+    def test_decision_cannot_drop_a_required_check_or_a_model_digest(self):
+        for check in REQUIRED_CHECKS:
+            d = copy.deepcopy(DECISION)
+            d["obligation"]["checks"].remove(check)
+            self.assertEqual(
+                decision_problems(d), [f"decision omits required check: {check}"]
+            )
+        for side, model in (("legacy", LEGACY), ("intended", INTENDED)):
+            self.assertEqual(DECISION[side]["sha256"], _sha(model.encode()))
+            d = copy.deepcopy(DECISION)
+            del d[side]["sha256"]
+            self.assertEqual(
+                decision_problems(d), [f"decision binds no {side} model content"]
+            )
 
     def test_every_result_names_a_model_or_fake_executor(self):
         self.assertEqual(result("fake", "s", "satisfied")["executor"], "fake")
@@ -618,6 +704,26 @@ class ModelMixin:
             truncated=truncated,
             scope=scope_key(graph["initial"], graph["schedule"]),
             depth=graph["depth"],
+            model_digest=graph["identity"]["model"],
+        )
+
+    def settlement(self, source, model, schedule=None, initial=None):
+        """every_send_delivered over the same graph shape as evidence()."""
+        scope = DECISION["scope"]
+        graph, runs, truncated = self.model_runs(
+            source,
+            scope["initial"] if initial is None else initial,
+            scope_schedule(scope) if schedule is None else schedule,
+        )
+        return every_send_delivered(
+            "model",
+            model,
+            runs,
+            sent_jobs(DECISION),
+            truncated=truncated,
+            scope=scope_key(graph["initial"], graph["schedule"]),
+            depth=graph["depth"],
+            model_digest=graph["identity"]["model"],
         )
 
 
@@ -633,6 +739,9 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
             self.evidence(INTENDED, DECISION["intended"]["model"]),
             self.evidence(GUARD_DROPPED, GUARD_DROPPED_MODEL),
         )
+
+    def settled(self, source=INTENDED):
+        return self.settlement(source, DECISION["intended"]["model"])
 
     def test_legacy_explores_to_duplicate_delivery_attempt(self):
         verdict = self.evidence(LEGACY, "outbox.ops", self.OK_OK_ACK)
@@ -679,7 +788,7 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
     def test_guard_dropping_target_mutant_is_rejected(self):
         legacy, _, mutant = self.decision_evidence()
         self.assertEqual(mutant["verdict"], "violated")
-        judged = judge_difference(DECISION, legacy, mutant, mutant)
+        judged = judge_difference(DECISION, legacy, mutant, mutant, self.settled())
         self.assertEqual(judged, {"status": "rejected", "legacy_agrees": True})
 
     def test_difference_accepted_only_with_an_approved_decision(self):
@@ -687,22 +796,70 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
         self.assertEqual(
             [legacy["verdict"], target["verdict"]], ["violated", "satisfied"]
         )
-        accepted = judge_difference(DECISION, legacy, target, mutant)
+        accepted = judge_difference(DECISION, legacy, target, mutant, self.settled())
         self.assertEqual(accepted, {"status": "accepted", "decision": DECISION["id"]})
         self.assertEqual(
-            judge_difference(None, legacy, target, mutant)["status"], "open"
+            judge_difference(None, legacy, target, mutant, self.settled())["status"], "open"
         )
         unapproved = copy.deepcopy(DECISION)
         del unapproved["approval"]  # M5: missing approval provenance
-        m5 = judge_difference(unapproved, legacy, target, mutant)
+        m5 = judge_difference(unapproved, legacy, target, mutant, self.settled())
         self.assertEqual(m5["status"], "open")
         self.assertIn("approval provenance has no approver", m5["reasons"])
 
+    def test_target_that_never_delivers_is_rejected(self):
+        """At most once holds vacuously; settlement is what refuses it, even
+        when the decision binds exactly this model."""
+        legacy, _, mutant = self.decision_evidence()
+        target = self.evidence(NEVER_DELIVERS, DECISION["intended"]["model"])
+        self.assertEqual(target["verdict"], "satisfied")
+        bound = copy.deepcopy(DECISION)
+        bound["intended"]["sha256"] = target["model_digest"]
+        judged = judge_difference(
+            bound, legacy, target, mutant, self.settled(NEVER_DELIVERS)
+        )
+        self.assertEqual(judged, {"status": "rejected", "legacy_agrees": True})
+
+    def test_other_model_content_under_the_same_name_is_not_accepted(self):
+        legacy, _, mutant = self.decision_evidence()
+        changed = INTENDED + "; changed after approval\n"
+        judged = judge_difference(
+            DECISION,
+            legacy,
+            self.evidence(changed, DECISION["intended"]["model"]),
+            mutant,
+            self.settled(changed),
+        )
+        self.assertEqual(
+            judged,
+            {
+                "status": "open",
+                "reasons": [
+                    "target evidence is not of the bound model content",
+                    "settlement evidence is not of the bound model content",
+                ],
+            },
+        )
+
     def test_obligation_is_computed_from_evidence(self):
         legacy, target, _ = self.decision_evidence()
-        # A "mutant" that is the intended model itself is not rejected.
-        unkilled = self.evidence(INTENDED, GUARD_DROPPED_MODEL)
-        judged = judge_difference(DECISION, legacy, target, unkilled)
+        # Other content under the mutant's name does not stand in for it, even
+        # when it violates the clause.
+        for other in (INTENDED, LEGACY):
+            stand_in = self.evidence(other, GUARD_DROPPED_MODEL)
+            self.assertIn(
+                "mutant evidence is not of the bound model content",
+                judge_difference(
+                    DECISION, legacy, target, stand_in, self.settled()
+                )["reasons"],
+            )
+        # The obligation is computed: a bound mutant that satisfies the clause
+        # is not killed.
+        unkilled = dict(
+            self.evidence(INTENDED, GUARD_DROPPED_MODEL),
+            model_digest=_sha(GUARD_DROPPED.encode()),
+        )
+        judged = judge_difference(DECISION, legacy, target, unkilled, self.settled())
         self.assertEqual(judged["status"], "open")
         self.assertIn(
             "obligation check not passed: guard-dropping-mutant-rejected",
@@ -712,8 +869,7 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
     def test_wrong_clause_is_not_accepted(self):
         legacy, target, mutant = self.decision_evidence()
         judged = judge_difference(
-            DECISION, legacy, dict(target, clause=LEGACY_CLAUSE), mutant
-        )
+            DECISION, legacy, dict(target, clause=LEGACY_CLAUSE), mutant, self.settled())
         self.assertEqual(judged["status"], "open")
         self.assertIn("target evidence evaluates another clause", judged["reasons"])
 
@@ -727,7 +883,7 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
         _, response = run_fake(steps)
         fake = fake_verdict(response, DECISION["legacy"]["model"])
         self.assertEqual(fake["verdict"], "violated")
-        judged = judge_difference(DECISION, fake, target, mutant)
+        judged = judge_difference(DECISION, fake, target, mutant, self.settled())
         self.assertEqual(judged["status"], "open")
         self.assertIn(
             "legacy evidence is from executor fake, not model", judged["reasons"]
@@ -739,7 +895,7 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
             INTENDED, DECISION["intended"]["model"], self.OK_OK_ACK
         )
         self.assertEqual(elsewhere["verdict"], "satisfied")
-        judged = judge_difference(DECISION, legacy, elsewhere, mutant)
+        judged = judge_difference(DECISION, legacy, elsewhere, mutant, self.settled())
         self.assertEqual(judged["status"], "open")
         self.assertIn(
             "target evidence is outside the decision's observation scope",
@@ -751,7 +907,7 @@ class MigrationProbeModelTests(ModelMixin, unittest.TestCase):
         legacy, _, mutant = self.decision_evidence()
         rejecting = self.evidence(RETRY_REJECTED, DECISION["intended"]["model"])
         self.assertGreater(rejecting["truncated"], 0)
-        judged = judge_difference(DECISION, legacy, rejecting, mutant)
+        judged = judge_difference(DECISION, legacy, rejecting, mutant, self.settled())
         self.assertEqual(judged["status"], "open")
         self.assertTrue(any("does not cover the scope" in r for r in judged["reasons"]))
         dead = self.evidence(

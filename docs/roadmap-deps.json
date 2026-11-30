@@ -166,7 +166,7 @@
   },
   {
    "id": "R09",
-   "title": "Real SQL transaction/journal adapters and domain maps",
+   "title": "Real transactional-store journal adapters and domain maps",
    "work_package": "W6",
    "depends": ["R03", "R08"],
    "delivers": ["cap.sql-journal"],
@@ -175,7 +175,7 @@
     {"capability": "cap.outcome-vocabulary"},
     {"capability": "cap.leases"}
    ],
-   "gate": "Real MySQL/PostgreSQL outcome tests",
+   "gate": "Real-service outcome tests on the consumer's pinned transactional store",
    "executor_classes": ["real-service"]
   },
   {
@@ -232,7 +232,7 @@
   },
   {
    "id": "R14",
-   "title": "Redis/DocDB/queues and consistent observation cuts",
+   "title": "Further stores, queues and consistent observation cuts",
    "work_package": "W6",
    "depends": ["R09"],
    "delivers": ["cap.multi-store-adapters", "cap.observation-cut"],

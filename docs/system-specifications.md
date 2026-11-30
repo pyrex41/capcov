@@ -167,6 +167,19 @@ precondition, explicit requirement labels and invariant failure. Missing fields,
 unknown arguments, integer overflow and exhausted resources are operational
 errors. They cannot be counted as a successful model rejection.
 
+By default one such error fails the whole batch. `--case-errors`
+(`case_errors=True`) on evaluate and certify instead reports the request as
+`{"error":name,"observed_matches":null,"trace_valid":null}` and evaluates the
+others. This applies only to errors of the command's own evaluation:
+`integer-overflow`, `invalid-integer`, `empty-integer`, `noncanonical-integer`,
+`lookup-row-missing`, `unbound-name` and `fuel-exhausted`. Argument-name
+mismatches, undeclared commands, initial states that fail the schema or an
+invariant, and runtime faults still fail the batch. If evaluating an invariant
+on the initial state itself raises one of the listed errors, the request gets
+that error row. An error row is neither a match nor a rejection: its
+claim has no evidence either way, and the exit code is 2. Evaluations without
+errors requested are unchanged.
+
 Optional `observed` is `{state,effects}`. Shen Prolog matches it against the
 finite admissible alternatives. Ordered effects are:
 
@@ -211,6 +224,16 @@ separates sending from acknowledgment and exposes repeated delivery attempts
 before acknowledgment. The engine does not guarantee exactly-once delivery,
 network determinism, linearizability, or scheduler completeness.
 
+## Model comparison
+
+`compare` reports a case when the admissible observations differ, the named
+assumptions differ, or the two models decide the command differently: one
+rejects and the other does not, they reject with different labels, or both
+commit with different state or effects. These are listed under `decision`, for
+every outcome: a v1 outcome admits any rejection label, and `rejected` or
+`aborted` can admit the same set for different commits. Action and trace names
+are not compared.
+
 ## Application harness and capcov integration
 
 An adapter executable receives one JSON object on stdin:
@@ -218,12 +241,51 @@ An adapter executable receives one JSON object on stdin:
 the target, perform the requested operation, and return exactly `{state,effects}`
 on stdout. Logs go to stderr. Processes have time/output bounds and run without
 a shell. The adapter is explicitly selected executable code, not a sandbox.
-Before launching it, the model and requests undergo native validation.
+Before launching it, the model and requests undergo native validation, and a
+request the model cannot evaluate stops the run. With `--case-errors`
+(`case_errors=True`) such a request is sent to the adapter too, which may change
+the target; its observation is kept in the certificate, and the report lists it
+under `model_errors` with `matches` false and exit code 2. The model has no
+admissible alternative for such a request, so the target's behaviour on it is
+recorded and not judged.
+
+Protocol 1 does not check rejection labels: it sends the forced outcome and
+observes only state and effects, and a v1 `rejected` request admits any label.
+
+### `capcov-system-adapter-v2`
+
+Select it with `--adapter-protocol 2` (`protocol=2`). A case is
+`{command,args,state}` with an optional `fault`, and carries no outcome, so the
+adapter is not told what to expect. It receives
+`{"protocol":"capcov-system-adapter-v2","request":{command,args,state,fault}}`
+and returns exactly `{outcome,state,effects}`, the outcome in the R02 alphabet:
+
+| `fault` | The adapter must | Allowed `outcome` |
+| --- | --- | --- |
+| `none` (default) | run the command | `["ok"]`, `["fail",["rejected",Label]]` |
+| `abort` | make it fail with nothing committed | `["fail",["aborted"]]` |
+| `lose-outcome` | run it without learning the result | `["info"]` |
+
+Any other outcome is an operational failure (exit 2). Shen then judges the
+observation under the reported outcome, so a wrong label, or success where the
+model rejects, is a mismatch. Every result is conditional on
+`reported-outcome-v1:<who>`, and a `fail` outcome also on
+`definite-fail-v1:<who>`, where `<who>` is `adapter:` plus the digest of
+`{"adapter":identity,"faults":faults}` from the report. The harness cannot tell
+whether the adapter really applied a fault, and a certificate's digest does not
+authenticate who produced it.
 
 The harness records executable and file-argument digests and returns a certificate
-binding normalized observations. It does not prove those observations faithfully
-represent the target, nor capture all interpreter imports, remote binaries or
-infrastructure. The consuming project must supply and review that mapping,
+binding normalized observations. Name everything else the adapter depends on with
+`--adapter-artifact PATH` (repeatable; a file or a directory, hashed by content).
+The identity is taken before and after the run, and a change refuses the run, so
+do not declare a directory the adapter writes into, including one where an
+interpreter writes caches. The same applies to a file argument: an adapter that
+creates or rewrites one is refused, so pass mutable state another way. Symbolic
+links and directories that cannot be listed are refused.
+The harness does not discover dependencies: anything undeclared, including
+interpreter imports, remote binaries and infrastructure, is outside the identity.
+It does not prove observations faithfully represent the target. The consuming project must supply and review that mapping,
 including transaction outcomes, row order, effect interpretation and scope.
 
 `claims` first reproduces the certificate natively, then exports case-scoped
