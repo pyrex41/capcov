@@ -13,7 +13,16 @@ from capcov.claims.spec.parser import parse, Symbol
 
 from . import OperationError, _sha
 from .native import invoke
-from .system import SYSTEM_LIBRARIES, _term, digest, evaluate, recheck, wire_state
+from .system import (
+    ADMITTED,
+    SYSTEM_LIBRARIES,
+    _refusal,
+    _term,
+    digest,
+    evaluate,
+    recheck,
+    wire_state,
+)
 
 ARMS = ("ok", "rejected", "aborted", "info")
 V1_ARM = {
@@ -178,14 +187,12 @@ def _signatures(source):
 def _typecheck(source, timeout):
     """Shen's construction judgment, for a side that may have no case to run."""
     valid, _ = invoke(
-        f"(let M {_term(source)} [(caps.typechecks? M)])",
+        f"(let M {_term(source)} [{ADMITTED}])",
         SYSTEM_LIBRARIES,
         timeout=timeout,
     )
     if valid != [True]:
-        raise OperationError(
-            "native system rejected input: schema, scope or construction judgment failed"
-        )
+        raise OperationError(_refusal(source, timeout))
 
 
 def _against_models(emits, caller, callee):
@@ -280,6 +287,7 @@ def check_link(
     initial = {"caller": None, "callee": None}
     unseen_requests = False  # a caller case whose effects were not observed
     gap = -1  # the last event after which something may have happened unseen
+    unjudged = {}  # (command, key) -> last response case that could not count
 
     for event, (side, index) in enumerate(order):
         if index <= last[side]:
@@ -316,6 +324,9 @@ def check_link(
             if side == "caller":
                 unseen_requests = True
                 gap = event
+                if command in responses:
+                    entry, _, response = responses[command]
+                    unjudged[(entry["command"], args.get(response["key"]))] = event
             elif command in commands:
                 key = (command, args.get(commands[command]["key"]))
                 invoked.setdefault(key, []).append(
@@ -453,14 +464,17 @@ def check_link(
     for (command, key), invocations in invoked.items():
         # A later invocation's response answers the transport's earlier tries.
         if not invocations[-1]["answered"]:
-            unresolved.append(
-                {
-                    "event": invocations[-1]["event"],
-                    "reason": "invocation has no observed response",
-                    "command": command,
-                    "key": key,
-                }
-            )
+            finding = {
+                "event": invocations[-1]["event"],
+                "reason": "invocation has no observed response",
+                "command": command,
+                "key": key,
+            }
+            # Not a second fault: a response ran but its own case did not count.
+            later = unjudged.get((command, key), -1)
+            if later > finding["event"]:
+                finding["unaccepted_response_event"] = later
+            unresolved.append(finding)
     if not order:
         unresolved.append({"event": None, "reason": "empty history"})
     report = {
