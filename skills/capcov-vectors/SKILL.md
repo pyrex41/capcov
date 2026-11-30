@@ -16,7 +16,7 @@ inputs.
 
 ## Replaying a synthesized disagreement
 
-When two fitting programs predict different outputs, `capcov reason next --operation ID --project capcov.search.json --json` can return an `observe_disagreement` action. Translate its projected input to a reachable operation fixture, replay both implementations from matching initial state, and attach their observed outcomes to the intent packet. An accepted product rule supplies the expectation when it departs from the incumbent. [Verification triage](../verification-triage/SKILL.md) · [Synthesis workflow](../../docs/behavioral-synthesis.md)
+When two fitting programs predict different outputs, `capcov reason next --operation ID --project capcov.search.json --json` can return an `observe_disagreement` action. Translate its projected input to a reachable operation fixture, replay both implementations from matching initial state, and attach their observed outcomes to the intent packet. An accepted product rule supplies the expectation when it departs from the incumbent. [Verification triage](../verification-triage/SKILL.md) · [Synthesis workflow](../../docs/research/behavioral-synthesis.md)
 
 ## The design, fixed by the engine (do not work around these)
 

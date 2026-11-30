@@ -1,6 +1,6 @@
 {
  "version": 1,
- "about": "Authoritative dependency data for docs/production-roadmap.md. scripts/roadmap-deps.py validates this file and regenerates the dependency table in section 4, the R-table in section 17 and the 'Changes' line under each work-package heading. Edit this file, not the generated regions.",
+ "about": "Authoritative dependency data for docs/design/production-roadmap.md. scripts/roadmap-deps.py validates this file and regenerates the dependency table in section 4, the R-table in section 17 and the 'Changes' line under each work-package heading. Edit this file, not the generated regions.",
  "executor_classes": {
   "model": "Shen reference model execution",
   "fake": "Synthetic in-process adapter or service substitute; never called a legacy or target implementation",

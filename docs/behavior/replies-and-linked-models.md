@@ -2,8 +2,8 @@
 
 The fork ships reply declarations and bounded linked-history checking. The
 design below records the choices behind those features, including the
-response-values decision in the [IR specification](ir-specification.md).
-For a runnable example, see the [RealWorld trial](../examples/realworld/README.md).
+response-values decision in the [IR specification](../design/ir-specification.md).
+For a runnable example, see the [RealWorld trial](../../examples/realworld/README.md).
 
 Nothing here assumes a language, store, wire format or kind of caller. A
 *caller* may be a browser interface, a command-line tool, a mobile application

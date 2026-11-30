@@ -32,5 +32,5 @@ histories.
 | --- | --- | --- |
 | Capability coverage and flows | Routes, commands, stages, entities; browser scenarios | Reachability and declared assertions, not behavior equivalence |
 | [Boundary vectors](../../skills/capcov-vectors/SKILL.md) | HTTP or shell requests, responses, store changes | Two request kinds; the supplied stores are MySQL, MongoDB, Redis and S3 |
-| [System models](../system-specifications.md) | String arguments in; table rows, ordered effects, a rejection label and a [reply](../replies-and-linked-models.md) out | Values are strings; no nulls or nested data |
-| [Interface models and linked histories](../replies-and-linked-models.md) | Allowed actions, shown values, and a sequential caller history related to its callee history | Declared observations only; no layout, timing or concurrency |
+| [System models](../behavior/system-specifications.md) | String arguments in; table rows, ordered effects, a rejection label and a [reply](../behavior/replies-and-linked-models.md) out | Values are strings; no nulls or nested data |
+| [Interface models and linked histories](../behavior/replies-and-linked-models.md) | Allowed actions, shown values, and a sequential caller history related to its callee history | Declared observations only; no layout, timing or concurrency |

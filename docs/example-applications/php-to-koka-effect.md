@@ -12,7 +12,7 @@ on one stack.
 | --- | --- | --- |
 | Inventory of what PHP serves | Static adapters; the contributed Laravel route reader and validator miner if the incumbent is Laravel | Discovery for anything else |
 | Same inputs, same observable behavior | Boundary vectors: record PHP, replay against Koka from the same state | Fixture, drivers, normalization review |
-| Critical state changes and effects | A system model, driven through [`capcov-system-adapter-v2`](../system-specifications.md) | A program or shim that reads the JSON request and reports outcome, state and effects |
+| Critical state changes and effects | A system model, driven through [`capcov-system-adapter-v2`](../behavior/system-specifications.md) | A program or shim that reads the JSON request and reports outcome, state and effects |
 | Faults | The adapter's `abort` and `lose-outcome` directives | Real injection; the harness cannot tell whether a fault was applied |
 
 Koka's effect types and handlers give one place to put production, recording and
@@ -38,7 +38,7 @@ program, not the observed behavior.
 
 ## Models of the two sides
 
-[Replies, interface models and linked histories](../replies-and-linked-models.md)
+[Replies, interface models and linked histories](../behavior/replies-and-linked-models.md)
 give the frontend a model of what it holds, allows and shows, give backend
 commands a reply, and relate a sequential frontend history to the backend
 history it caused. The application supplies both models, the link declaration,

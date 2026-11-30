@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Validate docs/roadmap-deps.json and regenerate the roadmap's dependency tables.
+"""Validate docs/design/roadmap-deps.json and regenerate the roadmap's dependency tables.
 
 The JSON file is the single source of the R-series dependencies. This script
-checks it and rewrites three kinds of generated text in docs/production-roadmap.md:
+checks it and rewrites three kinds of generated text in docs/design/production-roadmap.md:
 the dependency table of section 4, the R-table of section 17, and the
 "Changes" line under each B/W work-package heading. Prose outside those regions
 is never touched.
@@ -38,8 +38,8 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_DEPS = Path("docs") / "roadmap-deps.json"
-DEFAULT_ROADMAP = Path("docs") / "production-roadmap.md"
+DEFAULT_DEPS = Path("docs") / "design" / "roadmap-deps.json"
+DEFAULT_ROADMAP = Path("docs") / "design" / "production-roadmap.md"
 STAGES = ("start", "qualification")
 TESTS = {"count_gt", "gt", "true", "any_flag"}
 

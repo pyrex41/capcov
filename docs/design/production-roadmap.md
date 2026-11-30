@@ -1,5 +1,10 @@
 # Typed behavior and production verification roadmap
 
+This roadmap records the October 2026 implementation plan and its recorded
+qualification milestones. Use the [behavior reference](../behavior/) for
+supported interfaces and [validation receipts](../validation/) for
+revision-specific results.
+
 Planning revision: October 17, 2026. Code baseline: `7b18a978d5bab624249ae290846be25c5933846f`, on
 `shen-specification-foundation`; no validation is recorded at that revision (R01). This is the execution plan for the reasoning,
 induction, evidence and adapter extensions. It complements the existing capcov
@@ -29,7 +34,7 @@ migration, not a single delete operation or a collection of disconnected demos:
    code, specifications, adapters or checker semantics change.
 
 The application supplies its languages, stores and wire formats; see the
-[example applications](example-applications/README.md). The exact inventory,
+[example applications](../example-applications/README.md). The exact inventory,
 semantics and deployment contracts must be obtained from the consuming
 repository. The existing specifications are valuable input, not presumed truth.
 
@@ -37,22 +42,22 @@ repository. The existing specifications are valuable input, not presumed truth.
 
 | Area | Code present @ `dc4eb40` | Validated @rev (family, run) | Remaining |
 | --- | --- | --- | --- |
-| Executable systems | Shen construction judgments, transactional action semantics, state/effect observations | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Broader value/error semantics; application models and refinement |
-| Propositional proofs | Search plus independent sequent checking | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Quantifiers, equality, richer arithmetic and structural induction |
-| History induction | Explicit Boolean transition systems | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Derive/check abstraction from concrete operations; wider state theories |
-| Loop invariants | Initiation, preservation, continuation; nested invariant loops | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Stronger relational invariants and compiler-refinement evidence |
-| Loop completion | Processed/remaining partition rule for row-local, current-key updates | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Cross-key writes, insert/delete, nested completion and global selectors |
-| Typing | Operation/model datatypes; completion formula/context/judgment datatypes; typed claim authority deciding v2 packs with `shen.typecheck`, differential against the Python and untyped Shen checkers, disagreements recorded | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Typed claim elaboration over checked contract rules (R04/R06); checker-function typing is separate |
-| Behavior IR | R02 PR 1: outcomes `ok`/`fail`/`info`, effect records with intent and attempt identity, named assumptions with R-ASSUME, the v1 bridge with byte-identical v1 output (gate G5), assumption-conditional claim export; draft overlay and fixtures for PRs 2 to 5 | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Operations, outbox and delivery, channels with R-INTENT-DISJOINT, `info` alternatives, histories and observations (IR spec section 8) |
-| Migration probe | Worked outbox migration model and decision record on the v1 IR; IR gaps as expected failures mapped to the R02 PRs that flip them | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Retarget each gap test to the R02 model as its PR lands |
-| Evidence | Source anchors, identities, dependency invalidation, claim distinctions; readable observation and static claim specifications elaborated to schema-2 bundles under v2 authority (v1 remains the default profile) | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Full route inventory, richer producers, durable lineage and admission policy |
-| Soufflé | Existing translation, compiled cache and differential closure checks; `operations/evidence.dl` source-evidence invalidation closure | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Current full validation, extended relation schemas and dependency maintenance |
-| Relational search | Finite Shen Prolog DSL with modes, cardinalities and affine capabilities | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Better model integration, scoped symbolic generation and search guidance |
-| Adapters | Lifecycle SDK, HTTP control-plane client, synthetic HTTP/SQLite tests | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Enforced leases, service mappings, actual DB/queue barriers and fault hooks |
-| Replay | Whole-history execution, explicit outcome choice, repeated observation comparison | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Controlled time, entropy, scheduling and I/O; causal histories and durable replay bundles |
-| Antithesis | Property catalog and SDK publication bridge | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Provisioned campaigns, actual environment control and result ingestion |
-| Runtime | Bifrost/shen-scheme process per request: the pyrex41 fork release v0.52-pyrex41.5 (upstream 05cf325 plus the fork's OS-boundary conversions) on an unmodified build of upstream Shen-Language/shen-sources `ec16a9f` (the merge of #117); shen-go selectable and run as a differential ([shen-runtime-choice](shen-runtime-choice.md)) | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Batching, measured caches, isolated workers, then justified incremental reuse |
-| Release | CI workflow, flake, skip-accounting gate and wheel check scripts | `dc4eb40`, all four families, gate passed, CI green ([report](validation/dc4eb40.md)) | Full pinned CI run, installation/upgrade tests and consuming-system qualification |
+| Executable systems | Shen construction judgments, transactional action semantics, state/effect observations | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Broader value/error semantics; application models and refinement |
+| Propositional proofs | Search plus independent sequent checking | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Quantifiers, equality, richer arithmetic and structural induction |
+| History induction | Explicit Boolean transition systems | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Derive/check abstraction from concrete operations; wider state theories |
+| Loop invariants | Initiation, preservation, continuation; nested invariant loops | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Stronger relational invariants and compiler-refinement evidence |
+| Loop completion | Processed/remaining partition rule for row-local, current-key updates | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Cross-key writes, insert/delete, nested completion and global selectors |
+| Typing | Operation/model datatypes; completion formula/context/judgment datatypes; typed claim authority deciding v2 packs with `shen.typecheck`, differential against the Python and untyped Shen checkers, disagreements recorded | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Typed claim elaboration over checked contract rules (R04/R06); checker-function typing is separate |
+| Behavior IR | R02 PR 1: outcomes `ok`/`fail`/`info`, effect records with intent and attempt identity, named assumptions with R-ASSUME, the v1 bridge with byte-identical v1 output (gate G5), assumption-conditional claim export; draft overlay and fixtures for PRs 2 to 5 | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Operations, outbox and delivery, channels with R-INTENT-DISJOINT, `info` alternatives, histories and observations (IR spec section 8) |
+| Migration probe | Worked outbox migration model and decision record on the v1 IR; IR gaps as expected failures mapped to the R02 PRs that flip them | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Retarget each gap test to the R02 model as its PR lands |
+| Evidence | Source anchors, identities, dependency invalidation, claim distinctions; readable observation and static claim specifications elaborated to schema-2 bundles under v2 authority (v1 remains the default profile) | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Full route inventory, richer producers, durable lineage and admission policy |
+| Soufflé | Existing translation, compiled cache and differential closure checks; `operations/evidence.dl` source-evidence invalidation closure | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Current full validation, extended relation schemas and dependency maintenance |
+| Relational search | Finite Shen Prolog DSL with modes, cardinalities and affine capabilities | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Better model integration, scoped symbolic generation and search guidance |
+| Adapters | Lifecycle SDK, HTTP control-plane client, synthetic HTTP/SQLite tests | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Enforced leases, service mappings, actual DB/queue barriers and fault hooks |
+| Replay | Whole-history execution, explicit outcome choice, repeated observation comparison | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Controlled time, entropy, scheduling and I/O; causal histories and durable replay bundles |
+| Antithesis | Property catalog and SDK publication bridge | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Provisioned campaigns, actual environment control and result ingestion |
+| Runtime | Bifrost/shen-scheme process per request: the pyrex41 fork release v0.52-pyrex41.5 (upstream 05cf325 plus the fork's OS-boundary conversions) on an unmodified build of upstream Shen-Language/shen-sources `ec16a9f` (the merge of #117); shen-go selectable and run as a differential ([shen-runtime-choice](../history/shen-runtime-choice.md)) | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Batching, measured caches, isolated workers, then justified incremental reuse |
+| Release | CI workflow, flake, skip-accounting gate and wheel check scripts | `dc4eb40`, all four families, gate passed, CI green ([report](../validation/dc4eb40.md)) | Full pinned CI run, installation/upgrade tests and consuming-system qualification |
 
 "Code present" means the code exists at that revision. The validation column
 names the full pinned gate run at that revision: every row's tests ran there
@@ -717,29 +722,29 @@ Executors name what an exit artifact executes:
 
 1. Done: documentation correction. This dependency data, the glossary and the
    provenance columns of section 2 (PR #2).
-2. Done: R01 validation report. [`docs/validation/7b18a97.md`](validation/7b18a97.md)
+2. Done: R01 validation report. [`docs/validation/7b18a97.md`](../validation/7b18a97.md)
    records the first baseline and its failures F1 to F3. F1 and F2 are fixed.
    The rerun at `e5bf644` passed every family, the gate and the flake checks
-   ([`docs/validation/e5bf644.md`](validation/e5bf644.md)) on a developer
+   ([`docs/validation/e5bf644.md`](../validation/e5bf644.md)) on a developer
    machine. The run at `7aa4f75`, where shen-scheme became the default Shen
    runtime, passed every family, the gate, the CI scripts and the flake checks
-   ([`docs/validation/7aa4f75.md`](validation/7aa4f75.md)), and its GitHub
+   ([`docs/validation/7aa4f75.md`](../validation/7aa4f75.md)), and its GitHub
    Actions run on x86_64-linux passed too. The run at `f7c1d3c`, with
    shen-scheme pinned to the fork release v0.52-pyrex41.1, passed the same
-   gate ([`docs/validation/f7c1d3c.md`](validation/f7c1d3c.md)), and so did
+   gate ([`docs/validation/f7c1d3c.md`](../validation/f7c1d3c.md)), and so did
    its GitHub Actions run. The run at `8c491b5`, on fork release
    v0.52-pyrex41.2 (upstream 05cf325 plus the kernel type-checker patch),
-   passed the gate too ([`docs/validation/8c491b5.md`](validation/8c491b5.md)),
+   passed the gate too ([`docs/validation/8c491b5.md`](../validation/8c491b5.md)),
    after base and souffle were rerun on a less loaded host; so did its GitHub
    Actions run. The run at `1ce541f`, on fork release v0.52-pyrex41.3 with
    kernel ShenOSKernel 43.1.1, passed the gate in one pass
-   ([`docs/validation/1ce541f.md`](validation/1ce541f.md)), and so did its
+   ([`docs/validation/1ce541f.md`](../validation/1ce541f.md)), and so did its
    GitHub Actions run. The run at `031035a`, on fork release v0.52-pyrex41.4
    with kernel ShenOSKernel 43.1.2, passed the gate in one pass
-   ([`docs/validation/031035a.md`](validation/031035a.md)), and so did its
+   ([`docs/validation/031035a.md`](../validation/031035a.md)), and so did its
    GitHub Actions run. The run at `dc4eb40`, on fork release v0.52-pyrex41.5
    with an unmodified build of upstream shen-sources `ec16a9f`, passed the
-   gate in one pass ([`docs/validation/dc4eb40.md`](validation/dc4eb40.md)),
+   gate in one pass ([`docs/validation/dc4eb40.md`](../validation/dc4eb40.md)),
    and so did its GitHub Actions run.
 3. Done: worked migration model on the current IR (PR #3,
    `tests/claim_semantics/test_migration_probe.py`). Cases the current IR cannot
@@ -761,7 +766,7 @@ Two attributions follow from what has landed:
   (envelopes, mappings, decision records) built on those terms. It is not a
   second definition.
 * **R06 started ahead of R04.** The typed claim authority (`75c51d8`, with
-  [typed-claim-authority.md](typed-claim-authority.md)) is a first increment
+  [typed-claim-authority.md](../behavior/typed-claim-authority.md)) is a first increment
   of R06. It decides existing claim packs with the Shen type checker. Its
   remaining gate, differential admission over checked contract rules, still
   needs R04.

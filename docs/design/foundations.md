@@ -1,7 +1,7 @@
 # Foundations
 
 Each mechanism has a lineage in testing and program-analysis literature.
-[ADR-0001](https://github.com/millstonehq/capcov/blob/main/docs/adr/ADR-0001-capcov-literature-foundations.md)
+[ADR-0001](../adr/ADR-0001-capcov-literature-foundations.md)
 records the full map and the resolver decision. The anchors in brief:
 
 - **Flow model = model-based testing.** Facts + guarded transitions form an

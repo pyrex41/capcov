@@ -95,7 +95,7 @@ reported with its file and line and counts
 against the gate too, so a clean result cannot hide what the analysis could not
 see. The design follows the software reflexion model (Murphy, Notkin and Sullivan,
 1995); the other sources are in
-[foundations](../docs/foundations.md).
+[foundations](design/foundations.md).
 
 ## Adapters and probes
 
@@ -125,7 +125,7 @@ and S3 (`capcov.vectors`).
 
 Static discovery can also recover configured handlers, callbacks and worker
 edges from source-bound adapter exports. The opt-in
-[environment recovery pass](environment-recovery.md) tracks configuration
+[environment recovery pass](coverage/environment-recovery.md) tracks configuration
 assumptions and provenance, preserves unresolved targets, and feeds the existing
 capability graph and gate. Recovery also exports the existing claims IR for
 Python/Soufflé cross-checks and enrolls Behavior dependencies, qualification
@@ -137,12 +137,12 @@ The same static-against-runtime reconciliation answers other questions:
 
 | Command | Question it answers | Guide |
 | --- | --- | --- |
-| `capcov capabilities` | Do the specified, implemented and exercised capabilities agree? Reads OpenSpec specifications, discovered surfaces and logs. | [capabilities](../docs/capabilities.md) |
-| `capcov flows` | Did each planned user journey run, and assert its outcome, against every route and branch it should reach? | [flows](../docs/flows.md) |
+| `capcov capabilities` | Do the specified, implemented and exercised capabilities agree? Reads OpenSpec specifications, discovered surfaces and logs. | [capabilities](coverage/capabilities.md) |
+| `capcov flows` | Did each planned user journey run, and assert its outcome, against every route and branch it should reach? | [flows](coverage/flows.md) |
 | `capcov features` | Does coverage roll up correctly across a feature model? | [features](../src/capcov/features/README.md) |
 | `capcov.vectors` | Does a rewrite behave like the system it replaces, on the same inputs and starting state? | [vectors](../skills/capcov-vectors/SKILL.md) |
-| `capcov outcomes` | Did the exact test cases that prove each business outcome pass? | [outcomes](../docs/outcomes.md) |
-| `capcov faults` | Did a run under injected faults and crashes keep its invariants? | [faults](../docs/faults.md) |
+| `capcov outcomes` | Did the exact test cases that prove each business outcome pass? | [outcomes](coverage/outcomes.md) |
+| `capcov faults` | Did a run under injected faults and crashes keep its invariants? | [faults](coverage/faults.md) |
 
 ## Installation
 

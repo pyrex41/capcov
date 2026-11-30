@@ -2,7 +2,7 @@
 
 This is the method implemented by `capcov behavior`. See the
 [unified system](unified-behavior-system.md) for commands and implementation status,
-and the [publication example](../examples/behavior-publication/README.md) for a
+and the [publication example](../../examples/behavior-publication/README.md) for a
 runnable vertical slice. Application inventories and production evidence belong
 in the consuming repository.
 

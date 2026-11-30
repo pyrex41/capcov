@@ -1,4 +1,4 @@
-"""scripts/roadmap-deps.py: the roadmap's dependency tables are generated from docs/roadmap-deps.json."""
+"""scripts/roadmap-deps.py: the roadmap's dependency tables are generated from docs/design/roadmap-deps.json."""
 from __future__ import annotations
 
 import copy
@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "roadmap-deps.py"
-DEPS = ROOT / "docs" / "roadmap-deps.json"
-ROADMAP = ROOT / "docs" / "production-roadmap.md"
+DEPS = ROOT / "docs" / "design" / "roadmap-deps.json"
+ROADMAP = ROOT / "docs" / "design" / "production-roadmap.md"
 
 _spec = importlib.util.spec_from_file_location("roadmap_deps", SCRIPT)
 roadmap_deps = importlib.util.module_from_spec(_spec)

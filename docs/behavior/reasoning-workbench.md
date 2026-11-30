@@ -296,13 +296,13 @@ are documented in [adapters-and-induction.md](adapters-and-induction.md).
 `for-each` commands and the source-evidence verification pipeline.
 
 [Snapshot completion](snapshot-completion.md) proves completed row transforms.
-The [architecture critique response](architecture-critique-response.md) records
+The [architecture critique response](../history/architecture-critique-response.md) records
 which typing, runtime and trust-boundary changes are implemented and still open.
 
-See the [Production roadmap](production-roadmap.md) for the complete remaining
+See the [Production roadmap](../design/production-roadmap.md) for the complete remaining
 work, dependencies, validation gates and proposed change sequence.
 
-The revised [typed behavior architecture](typed-behavior-architecture.md) makes
+The revised [typed behavior architecture](../design/typed-behavior-architecture.md) makes
 executable domain behavior and checked rule composition the next foundation.
 Legacy behavior, intended behavior and migration preservation are distinct
 contracts; model proofs and implementation conformance remain separate claims.

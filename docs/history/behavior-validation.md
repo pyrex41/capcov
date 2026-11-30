@@ -1,5 +1,7 @@
 # Behavior integration validation
 
+These receipts describe the original behavior integration and its pinned test runs. For the current setup, see [Development](../development.md).
+
 The feature starts at fork `64d6ad9729a21ab1520219aee6970e51895a0a68`, which
 already includes upstream `1130bc00439e99959aff562e12725e8fb438e8ac`.
 
@@ -60,7 +62,7 @@ current lane and are intentionally not used by its gate.
 
 ## Full Nix regression validation (2026-10-31)
 
-[The revision-bound report](validation/268fa67.md) records the full x86_64-linux
+[The revision-bound report](../validation/268fa67.md) records the full x86_64-linux
 Nix CI run after correcting the upstream archive filename and extraction
 ownership. All flake checks, all test families, the control scripts, lint and
 package checks pass. The six shard records account for all 2,267 discovered

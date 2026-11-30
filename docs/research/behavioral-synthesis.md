@@ -43,9 +43,9 @@ p0 → guard      p1 → right      p2 → left
 
 The reported program is one Boolean predicate over the caller's features. For partially specified behavior, a separate step can take a caller-supplied reachable input, append the **opposite** of the fitted prediction as a temporary constraint, and run search again. If a second program fits, both satisfy every original answer; executing the distinguishing request or resolving product intent is now worthwhile. This particular eight-row fixture exhausts its three-Boolean domain and has no proposed probes.
 
-**Which mechanism helped here?** With the fixture's bounds and example order, the primitive search took 185 attempts. Applying the learned ranking to primitives took 116. Giving the search the learned library took six attempts with either ranking: the bound call already fit before the enumerator needed to rank larger expressions. All four runs produced the same answers on the known cases. The example demonstrates transfer of a new instruction. Its attempt counts measure search work on this fixture, not port quality. [Enumerator](../src/capcov/boolean_search.py) · [Recognition policy](../src/capcov/recognition.py) · [End-to-end example test](../tests/test_search_examples.py)
+**Which mechanism helped here?** With the fixture's bounds and example order, the primitive search took 185 attempts. Applying the learned ranking to primitives took 116. Giving the search the learned library took six attempts with either ranking: the bound call already fit before the enumerator needed to rank larger expressions. All four runs produced the same answers on the known cases. The example demonstrates transfer of a new instruction. Its attempt counts measure search work on this fixture, not port quality. [Enumerator](../../src/capcov/boolean_search.py) · [Recognition policy](../../src/capcov/recognition.py) · [End-to-end example test](../../tests/test_search_examples.py)
 
-**How far does the analogy go?** The fork performs one wake, compression, synthetic-training, and target-search cycle per operation with sibling training. Its programs are finite Boolean expressions over caller-supplied features. Its compression matches recurring syntax with renamed variables, and its recognizer uses similarity-weighted votes over hand-written task features. DreamCoder uses a richer program language, Bayesian library learning, a neural recognizer and repeated learning cycles. Reusing a frozen Capcov library transfers earlier work; it does not automatically consolidate new solutions into a growing hierarchy. [Search action](../src/capcov/search_action.py) · [Library learner](../src/capcov/synthesis.py)
+**How far does the analogy go?** The fork performs one wake, compression, synthetic-training, and target-search cycle per operation with sibling training. Its programs are finite Boolean expressions over caller-supplied features. Its compression matches recurring syntax with renamed variables, and its recognizer uses similarity-weighted votes over hand-written task features. DreamCoder uses a richer program language, Bayesian library learning, a neural recognizer and repeated learning cycles. Reusing a frozen Capcov library transfers earlier work; it does not automatically consolidate new solutions into a growing hierarchy. [Search action](../../src/capcov/search_action.py) · [Library learner](../../src/capcov/synthesis.py)
 
 **Where port quality enters.** Once a program fits every known requirement, Capcov can search for a second fitting program with the opposite prediction on a supplied reachable request. That disagreement gives the agent a concrete case to replay against PHP, Go, and an independent specification. A domain decision can then supply the desired output for the next search. This counterexample and intent workflow is Capcov's addition. The `reason run` path above exercises both library invention and synthetic recognition training; the standalone synthesis commands below expose narrower experiments.
 
@@ -79,7 +79,7 @@ The project's `target.examples` holds mandatory Boolean expectations for this pr
 
 A replay action can carry argv supplied by the project. The orchestrator runs the adapter in its fixture environment. To check the result, attach `candidate_replay` with the operation's `revision`, an evidence `source` and `observations` of the form `{"input":{"field":true},"output":false}`. Rerun `reason next`. A changed revision invalidates the receipt. A passing projection covers the listed cases only. The operation can also specify a pinned intent packet without a synthesis target.
 
-Search receipts live under `.capcov/search` next to the project by default. Pass `--state-dir` to share them between workers. Search resumes from completed receipts; an interrupted enumeration restarts from its declared bounds. Use `--emit-go PATH` to materialize a fitted candidate. See [the runnable projects](../examples/search-projects/README.md).
+Search receipts live under `.capcov/search` next to the project by default. Pass `--state-dir` to share them between workers. Search resumes from completed receipts; an interrupted enumeration restarts from its declared bounds. Use `--emit-go PATH` to materialize a fitted candidate. See [the runnable projects](../../examples/search-projects/README.md).
 
 The sleep phase samples programs from the Boolean grammar including invented functions, executes bounded synthetic truth tables, and learns a non-neural production ranking from those tasks and solved siblings. Search compares features of the target's known examples to these training tasks. The ranking orders productions of the same cost; candidate acceptance still uses the interpreter on every example. The baseline uses the original grammar and ordering. Set `bounds.sleep_samples` (default 96, maximum 512) to control the number of generated tasks. The receipt includes the policy, library digest, wake results, and both searches.
 
@@ -87,7 +87,7 @@ For an existing whole-inventory Boolean projection in the `synthesize-batch` inp
 
 ## Compare Boolean search strategies
 
-The [optional egglog experiment](../experiments/boolean-egglog/README.md) compares primitive Boolean synthesis using CapCov's observation-vector enumerator and bounded e-graph rewriting. It uses the reference interpreter to validate candidate fits, independently check equality across the finite Boolean projection, and exhibit disagreement at an unlabelled probe. The experiment also compares library invention on renamed sibling programs before and after Boolean normalization, including definition costs and the actual call selected on a separate target.
+The [optional egglog experiment](../../experiments/boolean-egglog/README.md) compares primitive Boolean synthesis using CapCov's observation-vector enumerator and bounded e-graph rewriting. It uses the reference interpreter to validate candidate fits, independently check equality across the finite Boolean projection, and exhibit disagreement at an unlabelled probe. The experiment also compares library invention on renamed sibling programs before and after Boolean normalization, including definition costs and the actual call selected on a separate target.
 
 ### What we found
 
@@ -115,7 +115,7 @@ useful there.
   screen over opaque Boolean atoms, not a runtime equivalence check; 263
   expressions exceeded its size bounds.
 
-The [experiment record](../experiments/boolean-egglog/README.md) contains the
+The [experiment record](../../experiments/boolean-egglog/README.md) contains the
 source identities, controls, search limits and commands. A stronger reason to
 adopt egglog would be a source-backed workload where interacting rewrites
 improve a held-out synthesis outcome over a comparably capable direct

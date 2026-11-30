@@ -1,19 +1,20 @@
 # The Shen runtime: shen-scheme (default), shen-go, shen-c
 
-Status: **shen-scheme is the default runtime.**
-- Host: upstream [tizoc/shen-scheme](https://github.com/tizoc/shen-scheme) commit [`8d261518db17fbfec32d1b268b40ed216b925c74`](https://github.com/tizoc/shen-scheme/commit/8d261518db17fbfec32d1b268b40ed216b925c74), latest `master` checked on 2026-10-28. The pin is immutable. This includes the string-boundary fixes after the latest release, `v0.52`.
+Shen-scheme is the default runtime. This decision and its measurements were
+recorded in October 2026. See [Development](../development.md) for current setup.
+- Host: upstream [tizoc/shen-scheme](https://github.com/tizoc/shen-scheme) commit [`8d261518db17fbfec32d1b268b40ed216b925c74`](https://github.com/tizoc/shen-scheme/commit/8d261518db17fbfec32d1b268b40ed216b925c74), latest `master` checked on 2026-10-28. The pin is immutable. This includes the string-boundary fixes made after `v0.52`.
 - Its kernel is an **unmodified build of upstream [Shen-Language/shen-sources `ec16a9f`](https://github.com/Shen-Language/shen-sources/commit/ec16a9fa4fc2e87e2aa336fb1ae30e8ac2266394)**, the merge of [Shen-Language/shen-sources#117](https://github.com/Shen-Language/shen-sources/pull/117), which makes the type checker dereference the checked term once, and not at all on an empty hypothesis or datatype list. It takes about 40% off the typed authority.
-  - No Shen-Language release contains `ec16a9f` yet, so the build is published as [pyrex41/shen-sources release `upstream-ec16a9f`](https://github.com/pyrex41/shen-sources/releases/tag/upstream-ec16a9f).
-  - `(version)` is `"43.1"`, as on upstream master.
+  - The pinned kernel build was published as [pyrex41/shen-sources release `upstream-ec16a9f`](https://github.com/pyrex41/shen-sources/releases/tag/upstream-ec16a9f).
+  - `(version)` is `"43.1"`, for this pinned kernel.
 - shen-go, the earlier runtime, stays selectable and runs beside it as a differential on every suite run.
 - shen-c is a third, optional choice.
-- [`validation/`](validation/) holds the full gate runs:
-  - [`7aa4f75.md`](validation/7aa4f75.md) at the switch (upstream v0.52 plus a patch file);
-  - [`f7c1d3c.md`](validation/f7c1d3c.md) on fork release `.1`;
-  - [`8c491b5.md`](validation/8c491b5.md) on `.2` (kernel 43.1 plus a KLambda patch);
-  - [`1ce541f.md`](validation/1ce541f.md) on `.3` (kernel 43.1.1);
-  - [`031035a.md`](validation/031035a.md) on `.4` (kernel 43.1.2);
-  - [`dc4eb40.md`](validation/dc4eb40.md) on `.5` (upstream `ec16a9f`).
+- [`validation/`](../validation/) holds the full gate runs:
+  - [`7aa4f75.md`](../validation/7aa4f75.md) at the switch (upstream v0.52 plus a patch file);
+  - [`f7c1d3c.md`](../validation/f7c1d3c.md) on fork release `.1`;
+  - [`8c491b5.md`](../validation/8c491b5.md) on `.2` (kernel 43.1 plus a KLambda patch);
+  - [`1ce541f.md`](../validation/1ce541f.md) on `.3` (kernel 43.1.1);
+  - [`031035a.md`](../validation/031035a.md) on `.4` (kernel 43.1.2);
+  - [`dc4eb40.md`](../validation/dc4eb40.md) on `.5` (upstream `ec16a9f`).
 
 ## Selection
 
@@ -55,7 +56,7 @@ The selection lives in `src/capcov/claims/shen_runtime.py`, inside `claims/` so 
 
 `nix/tools/shen/shen-scheme.nix` fetches upstream commit `8d26151`, archive
 SHA-256 `adf1a2274638e2c8cc5b14cea511e6da6b28383d935911cba322b03e9fffeefd`.
-The offline [build recipe](../scripts/build-upstream-shen.sh) generates Scheme
+The offline [build recipe](../../scripts/build-upstream-shen.sh) generates Scheme
 from the current upstream sources and the independently pinned kernel, then
 runs upstream `scripts/build-runtime.ss` with the bootstrap's embedded Chez
 10.3.0 compiler. No host-language patch or replacement typechecker is introduced.
@@ -82,7 +83,7 @@ integration's source manifest, so an old runtime receipt cannot qualify this pin
 and Unicode-boundary checks and all 76,900 Vör checks, including the 11 effects
 protocol controls. See [the integration validation record](behavior-validation.md)
 for capcov's current results. The full x86_64-linux Nix run now passes at `268fa67`; see its
-[validation report](validation/268fa67.md). All three platform definitions also
+[validation report](../validation/268fa67.md). All three platform definitions also
 evaluate, but native ARM/macOS builds have not been executed for this pin.
 Earlier fork-platform results below are historical, not validation of the new pin.
 
@@ -162,7 +163,7 @@ actual runtime files used.
 - **`.2` and `.3` are the same** within noise, as expected for the same fix.
 - **d-g5:** no difference between `.2` and `.3` in instructions retired: the median is −0.05%, over 6 interleaved pairs of capcov's nix builds.
   - CPU time at load 22–41 cannot settle it: the median `.3`/`.2` CPU ratio was +9% in one run and −3.5% in the next.
-  - The two kernels differ only in gensym numbering and `*version*` ([validation/1ce541f.md](validation/1ce541f.md)).
+  - The two kernels differ only in gensym numbering and `*version*` ([validation/1ce541f.md](../validation/1ce541f.md)).
 
 **`.3` against `.4`, instructions retired** (`/usr/bin/time -l` on each shen-scheme process, capcov's nix builds, 5 interleaved rounds alternating the order):
 
@@ -214,7 +215,7 @@ The `shen` family, one shard, `CAPCOV_SHEN_REQUIRED=1`, one runtime at a time. T
 
 ### At the switch (revision `7aa4f75`)
 
-The full gate passed ([validation/7aa4f75.md](validation/7aa4f75.md)):
+The full gate passed ([validation/7aa4f75.md](../validation/7aa4f75.md)):
 
 | Family | Summary |
 |---|---|

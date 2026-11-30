@@ -94,7 +94,7 @@ call rather than once per datatype rule or hypothesis, and not at all when
 there is no hypothesis or datatype to try. Its typed batch
 decides the same 3148 units with the same verdicts in about 7 s, against
 about 11 s on 43.1 and about 355 s on shen-go
-([shen-runtime-choice](shen-runtime-choice.md)). The inference-count notes
+([shen-runtime-choice](../history/shen-runtime-choice.md)). The inference-count notes
 below are kernel-level and were not re-measured separately.
 
 * A goal costs inferences linear in the hypotheses in scope. Keeping one

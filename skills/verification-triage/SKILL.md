@@ -15,7 +15,7 @@ Use the operation-scoped DreamCoder-style search when sibling workflows have Boo
 2. Inspect `search.inventions` and `search.evaluation.assisted.program` to see whether the target used a learned call. The wake search solves siblings, compression invents functions, and synthetic sleep tasks train an ordering for later search. Compare the fitted baseline and its stopping reason.
 3. For `observe_disagreement`, replay the supplied witness. For `request_expert_review`, give the evidence packet to a business-context reviewer. For `resolve_product_intent`, record the scoped authority before adding an expected output. For `replay_candidate`, collect actual candidate observations at the declared revision. A fit or exhausted bound alone gives no replay credit.
 
-Try `capcov reason run --project examples/search-projects/invention.json --operation invention-demo --json` from the checkout. [Worked trace and project format](../../docs/behavioral-synthesis.md)
+Try `capcov reason run --project examples/search-projects/invention.json --operation invention-demo --json` from the checkout. [Worked trace and project format](../../docs/research/behavioral-synthesis.md)
 
 ## Quasi-formality and breadth-first work selection
 

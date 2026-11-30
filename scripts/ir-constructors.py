@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the IR constructor tables in docs/ir-specification.md from Shen datatypes.
+"""Generate the IR constructor tables in docs/design/ir-specification.md from Shen datatypes.
 
 Each generated region of the document names the .shen file it is generated from:
 
@@ -27,7 +27,7 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_DOC = Path("docs") / "ir-specification.md"
+DEFAULT_DOC = Path("docs") / "design" / "ir-specification.md"
 SYSTEM_PY = Path("src") / "capcov" / "operations" / "system.py"
 BEGIN = re.compile(r"^<!-- BEGIN GENERATED ir-constructors (\S+) -->$", re.M)
 END = "<!-- END GENERATED ir-constructors -->"

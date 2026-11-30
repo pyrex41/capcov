@@ -1,10 +1,10 @@
 # Typed behavior IR: v1 constructors and the R02 additions
 
-Status: **proposal, review gate for R02; PR 1 implemented.** PR 1 of section
-8 (outcomes, effect records, the assumption list, R-ASSUME and the v1 bridge)
-runs in the engine; everything else from section 4 on is specified only. A
-reviewer should be able to reject the design from this page and its fixtures
-alone.
+R02 PR 1 shipped outcomes, effect records, named assumptions, R-ASSUME, and
+the v1 bridge. This document also records draft R02 rules for operations,
+delivery, and histories. For the current user-facing interfaces, including
+replies and linked histories, see [System specifications](../behavior/system-specifications.md)
+and [Replies and linked models](../behavior/replies-and-linked-models.md).
 
 - v1 is what runs: `src/capcov/operations/shen/system-types.shen` (datatypes),
   `system.shen` (semantics), `system.py` (front end, `SYSTEM_TAGS`).
@@ -36,11 +36,11 @@ semantics (4.1 for commands, 4.2 effect records, 7) is executed by
 `tests.claim_semantics.test_v1_compatibility`; the rest of sections 4–6 has not
 been executed.
 
-Vocabulary is `capcov.faults`' (`docs/faults.md`,
+Vocabulary is `capcov.faults`' (`docs/coverage/faults.md`,
 `src/capcov/faults/README.md`): outcomes `ok`, `fail`, `info`; verdicts
 `effect_applied_twice`, `unsettled_effect`, `unresolved`. *Indeterminate
 outcome* and *observation cut* are as in the glossary of
-`docs/typed-behavior-architecture.md`. Every result names its executor class
+`docs/design/typed-behavior-architecture.md`. Every result names its executor class
 (`model`, `fake`, `real-service`) and its assumptions (section 7).
 
 ## 1. Reading the tables
@@ -699,7 +699,7 @@ of the campaign, the union of its results' assumptions: the model's, plus
 only; R02 outcomes reach adapters with `capcov-scenario-adapter-v2` (PR 4).
 `capcov-system-adapter-v2` is the single-request exception: the adapter reports
 a command's R02 outcome, without intent or invocation identity
-(`docs/system-specifications.md`). It has no histories or observation cuts.
+(`docs/behavior/system-specifications.md`). It has no histories or observation cuts.
 A system `[system N As Ts Cs Ps]` is evaluated like its v1 form, with
 R-ASSUME as a side condition of `caps.scoped?`: `As` names only
 `info-in-place-v1`, `atomic-publish-v1`, `single-landing-v1`, each once, and
@@ -874,7 +874,7 @@ Still open:
    stored attempt counter, a message id the real system sends)? The draft
    assigns it; an adapter then needs a mapping from the real identifier.
 2. **Response values.** Decided; see
-   [replies and linked models](replies-and-linked-models.md). A command may
+   [replies and linked models](../behavior/replies-and-linked-models.md). A command may
    declare a reply. Replay returning the original result still needs the model
    to store it.
 3. **At-most-once and in-flight rows.** H3-drained ends in `unsettled_effect`:

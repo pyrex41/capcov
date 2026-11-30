@@ -17,7 +17,7 @@ CapCov assumes no source language, target language, store or wire format. Public
 capcov supplies the language, interpreters, checkers and adapter contracts;
 application-specific choices, models, schemas, decisions and execution evidence
 belong in the consumer repo. See the
-[example applications](example-applications/README.md).
+[example applications](../example-applications/README.md).
 
 The reusable result is a behavioral verification system. Port qualification is
 one application. Basic-block analysis is another possible producer of evidence;

@@ -1,5 +1,7 @@
 # Behavior integration: completion and follow-up work
 
+This is the follow-up list from the original behavior integration. The [behavior reference](../behavior/) describes the interfaces in the fork.
+
 The reusable integration in [PR #22](https://github.com/pyrex41/capcov/pull/22)
 is implemented. Its validation record remains narrower than production
 qualification. The upstream runtime now builds on Linux x64, and the integrated
@@ -7,8 +9,8 @@ finite protocol and observed-history checks pass without replacing the
 authoritative checker.
 
 This document maps outstanding work to the existing
-[production roadmap](production-roadmap.md) and its authoritative
-[dependency registry](roadmap-deps.json). It does not create a second roadmap
+[production roadmap](../design/production-roadmap.md) and its authoritative
+[dependency registry](../design/roadmap-deps.json). It does not create a second roadmap
 or mark the R-series complete. “Owner” below names a responsible component or
 repository, not an assignment to an individual.
 
@@ -43,7 +45,7 @@ lane. A finite run cannot close them. Only require those stronger obligations
 where the advertised scope or consumer contract calls for them; never present
 the synthetic fixture as proof of a production system.
 
-The full Linux x64 Nix run is recorded in [validation/268fa67.md](validation/268fa67.md).
+The full Linux x64 Nix run is recorded in [validation/268fa67.md](../validation/268fa67.md).
 Remaining platform and Earthly runs should retain their own revision-bound
 evidence, including the existing `capcov behavior check` where applicable. There is no second checker workflow to select
 or manually merge. `behavior gate` continues to reject absent, stale, failed or

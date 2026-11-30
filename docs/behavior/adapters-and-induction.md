@@ -158,4 +158,4 @@ remaining deliverables, not hidden premises discharged by these features:
   remain replay evidence, not a proof of environmental determinism.
 
 The consolidated dependency order, acceptance gates and remaining work are in
-[Production roadmap](production-roadmap.md).
+[Production roadmap](../design/production-roadmap.md).

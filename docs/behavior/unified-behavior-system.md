@@ -8,7 +8,7 @@ execution, migration decisions and cutover obligations.
 
 The system is useful before an entire application has been recovered. Run one
 important Behavior through the whole loop and retain unresolved knowledge as
-explicit gaps. The [synthetic publication example](../examples/behavior-publication/README.md)
+explicit gaps. The [synthetic publication example](../../examples/behavior-publication/README.md)
 is the executable reference.
 
 ## Shared artifacts
@@ -117,10 +117,10 @@ entry/corpus coverage, real authorization/tenancy adapters, numeric and sentinel
 codecs, durable worker/checkpoint hosting, provider contracts, performance budgets,
 rollout and rollback. No live application has been cut over by this branch.
 
-The [method](behavior-effects.md), [Reversa comparison](comparison-reversa.md),
-[capcov baseline comparison](comparison-capcov-baseline.md) and
-[validation record](behavior-validation.md) describe these boundaries in detail.
-[Follow-up work](behavior-follow-ups.md) maps the remaining tasks to the existing
+The [method](behavior-effects.md), [Reversa comparison](../research/comparison-reversa.md),
+[capcov baseline comparison](../history/comparison-capcov-baseline.md) and
+[validation record](../history/behavior-validation.md) describe these boundaries in detail.
+[Follow-up work](../history/behavior-follow-ups.md) maps the remaining tasks to the existing
 R-series, with component ownership and concrete acceptance criteria.
 
 ## One protocol lane, one result
@@ -129,7 +129,7 @@ For a check with `engine: "shencheck-effects-v1"`, `behavior check` automaticall
 executes ShenCheck's reviewed cohort. It is not an alternate evaluator. The
 source pins ship in `capcov.behaviors/shencheck-effects-pins.json`; operator
 locations are supplied by `--toolchain` using
-[`toolchain.example.json`](../examples/behavior-publication/toolchain.example.json).
+[`toolchain.example.json`](../../examples/behavior-publication/toolchain.example.json).
 No private ShenCheck code is vendored. Install the pinned checkouts and bootstrap
 Vör once; an enrolled obligation cannot silently skip if those tools are absent.
 

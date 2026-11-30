@@ -1,5 +1,7 @@
 # Direct comparison with capcov before this branch
 
+This comparison describes the integration baseline and the changes recorded at that point. The [documentation index](../README.md) covers the fork’s current interfaces.
+
 There are two baselines. Conflating them would incorrectly credit this branch
 with work already present in the fork.
 
@@ -75,8 +77,8 @@ codec laws, rollout policy and tests. The synthetic example supplies a concrete
 pattern for that integration, not evidence for a private application.
 
 See [validation](behavior-validation.md) for what was actually executed for this
-branch, including environmental limits. See the [unified system](unified-behavior-system.md)
-for commands and the [method](behavior-effects.md) for the behavioral contract.
+branch, including environmental limits. See the [unified system](../behavior/unified-behavior-system.md)
+for commands and the [method](../behavior/behavior-effects.md) for the behavioral contract.
 
 ## ShenCheck and Vör
 

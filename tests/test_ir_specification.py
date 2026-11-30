@@ -1,4 +1,4 @@
-"""docs/ir-specification.md stays tied to the code, the overlay and the fixtures.
+"""docs/design/ir-specification.md stays tied to the code, the overlay and the fixtures.
 
 The base-family classes run the table generator and cross-reference the
 hand-written tables against the fixtures and the probe; a cross-reference is
@@ -32,7 +32,7 @@ from capcov.operations.system import _term
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "ir-constructors.py"
-DOC = ROOT / "docs" / "ir-specification.md"
+DOC = ROOT / "docs" / "design" / "ir-specification.md"
 V1 = ROOT / "src" / "capcov" / "operations" / "shen" / "system-types.shen"
 SYSTEMS = ROOT / "tests" / "claim_semantics" / "fixtures" / "systems"
 V2 = SYSTEMS / "v2-draft"
@@ -56,7 +56,7 @@ def section(number: int) -> str:
     text = DOC.read_text(encoding="utf-8")
     match = re.search(rf"^## {number}\. .*?(?=^## |\Z)", text, re.M | re.S)
     if not match:
-        raise AssertionError(f"docs/ir-specification.md has no section {number}")
+        raise AssertionError(f"docs/design/ir-specification.md has no section {number}")
     return match.group()
 
 
