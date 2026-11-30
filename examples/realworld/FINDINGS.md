@@ -44,8 +44,9 @@ assert this for a favorited article.
 
 ## What was awkward in capcov
 
-1. A rejected model gives no reason: only "schema, scope or construction
+1. At the recorded CapCov revision, a rejected model gave little detail: only "schema, scope or construction
    judgment failed". Finding two syntax mistakes took bisection by command.
+   The fork now reports structured refusal details for model checks.
 2. Ordered effects, row order and new row keys are invisible over HTTP. The
    adapter fills them from the starting state and the `mark` argument, so those
    parts are not independent observations.

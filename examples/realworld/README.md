@@ -1,14 +1,18 @@
 # Example application: RealWorld (Conduit)
 
-A consumer of CapCov applied to the public
-[RealWorld](https://github.com/realworld-apps/realworld) apps. Nothing here is
-part of the engine. One slice: favorite, unfavorite and read an article, on two
-backends (Go, Nitro) and the Angular frontend. Results and their limits are in
-[FINDINGS.md](FINDINGS.md); they describe the commits pinned in `fetch.sh`.
+This trial uses the published [RealWorld](https://github.com/realworld-apps/realworld)
+Go and Nitro backends and the Angular client. CapCov checks favorite,
+unfavorite, and read-one-article histories against executable models. The
+original applications and the patched controls are recorded separately.
+
+The published Go backend returned `favorited: true` on an anonymous read
+after another user had favorited the article. CapCov reported the mismatch.
+The patched Go control matched the model on all 16 backend cases. See the
+pinned revisions, frontend results, and observation limits in [Findings](FINDINGS.md).
 
 ## Run
 
-Needs Docker, Nix, Python 3 and `patch`. From this directory:
+The scripts require Docker, Nix, Python 3, and `patch`. Run them from this directory.
 
 ```sh
 ./fetch.sh                     # pinned upstream projects into vendor/

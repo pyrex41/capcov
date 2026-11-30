@@ -1,8 +1,9 @@
 # Replies, interface models and linked histories
 
-Status: design for review. It decides open question 2 of the
-[IR specification](ir-specification.md) (response values) and adds two things
-built on it. Each choice marked **Choice** can be changed on review.
+The fork ships reply declarations and bounded linked-history checking. The
+design below records the choices behind those features, including the
+response-values decision in the [IR specification](ir-specification.md).
+For a runnable example, see the [RealWorld trial](../examples/realworld/README.md).
 
 Nothing here assumes a language, store, wire format or kind of caller. A
 *caller* may be a browser interface, a command-line tool, a mobile application
