@@ -75,6 +75,8 @@ backend.
 | count changed elsewhere before the click | mismatch | matches |
 | two clicks while the request is held | mismatch | matches |
 
+(Failure scenarios and the third variant are below.)
+
 Results are the same on both backends except where named.
 
 ### Double click leaves the page wrong (frontend bug)
@@ -96,8 +98,44 @@ may be a deliberate optimistic update; the model says the page should show the
 reply's count.
 
 The patch (ignore clicks while submitting; take favorited and count from the
-reply) is a control for these two findings. Angular's unit tests were not run on
-it and it has not been sent upstream.
+reply) is a control for these two findings.
+
+### Failure cases and what the link adds (second pass)
+
+The first judge built the page's replies from the HTTP status and the backend's
+count, so the link compared the backend with itself and found nothing on its
+own. Now the page's history comes from the screen: after a reply or failure
+reaches the page, whichever response command the page model admits for that
+screen is what the page "said", and success carries the count on screen.
+Verdicts were predicted in `frontend/PREDICTIONS.md` and committed before the
+failure scenarios ran. All 60 judged runs (3 variants, 2 backends, 10
+scenarios, not counting the allowed-action check) came out as predicted,
+including the Go anonymous read, which no frontend patch changes.
+
+| Scenario | Published | + angular-fix | + fix + refetch | Found by |
+| --- | --- | --- | --- | --- |
+| count changed elsewhere | mismatch | matches | matches | link only |
+| reply lost after the backend committed | mismatch | mismatch | matches | link only |
+| two clicks while pending | mismatch | matches | matches | page model |
+| connection dropped before the backend | unresolved | unresolved | unresolved | |
+| 500 without reaching the backend | unresolved | unresolved | unresolved | |
+| no reply ever | unresolved | unresolved | unresolved | |
+| request delivered twice | matches | matches | matches | |
+
+* **Lost reply.** The backend saved the favorite, the page silently went back to
+  "not favorited". Each side's cases are admitted by its own model; only the
+  link sees the contradiction. `frontend/angular-refetch.patch` reads the article
+  again after a failed request, and then it matches.
+* Treating that screen as a claim of failure is a model choice: the intended
+  page either shows the server's state or says it is unsure.
+* Dropped and 500 cases stay unresolved even for a truthful page, because no
+  backend invocation is recorded and absence proves nothing. As recorded here,
+  capcov cannot confirm a correct failure message.
+* Redelivery exercises only the harmless case. With an idempotent backend model
+  a second commit is already refused case by case, so the link's
+  "duplicate commit" rule was never reached.
+* Not covered: 401 and 404 replies (the app logs out or shows nothing, and the
+  page model has no way to see a refusal's reason).
 
 ### How it was judged, and what that is worth
 
@@ -108,11 +146,10 @@ it and it has not been sent upstream.
   the request key; HTTP carries none.
 * The recorder forwards favorite calls one at a time. In the double-click case
   the requests overlap in the browser; capcov judges the recorder's
-  serialization of them. The first mismatch (a request sent while one is
-  pending) and the wrong final screen do not depend on that order.
+  serialization of them.
 * Row keys, row order and effect order are filled in, as for the backend.
-* Not covered: the article list buttons, rejected, aborted and lost responses
-  (declared in the link, never exercised), auth changes while on the page.
+* Neither patch has had Angular's unit tests run, and neither was sent upstream.
+* Not covered: the article list buttons, auth changes while on the page.
 
 ### Awkward in capcov
 
@@ -126,7 +163,9 @@ it and it has not been sent upstream.
 11. The page model must be told about a refused click: the recorder reports an
     ignored click as `rejected`.
 12. A response command that is not admitted also reports its invocation as
-    having no observed response, which reads like a second fault.
+    having no observed response, which reads like a second fault. Now marked
+    with `unaccepted_response_event` (capcov branch feat/explain-rejected-models,
+    which also makes a refused model say why: item 1).
 
 ## Not done
 

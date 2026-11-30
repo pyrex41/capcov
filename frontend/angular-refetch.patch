@@ -1,0 +1,21 @@
+--- a/src/app/features/article/components/favorite-button.component.ts
++++ b/src/app/features/article/components/favorite-button.component.ts
+@@ -73,7 +73,17 @@
+           this.toggle.emit(updated);
+         },
+         error: () => {
+-          this.isSubmitting.set(false);
++          // The change may or may not have happened: show what the server has.
++          this.articleService
++            .get(this.article.slug)
++            .pipe(takeUntilDestroyed(this.destroyRef))
++            .subscribe({
++              next: current => {
++                this.isSubmitting.set(false);
++                this.toggle.emit(current);
++              },
++              error: () => this.isSubmitting.set(false),
++            });
+         },
+       });
+   }

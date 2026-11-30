@@ -48,7 +48,8 @@ async function snapshot(base, w) {
 async function open(browser, base, w, viewer, events) {
   const context = await browser.newContext();
   if (viewer) await context.addInitScript(t => window.localStorage.setItem('jwtToken', t), w.tokens[viewer]);
-  const gate = { held: false, waiting: [], chain: Promise.resolve() };
+  // fault applies to the first favorite call only
+  const gate = { held: false, waiting: [], chain: Promise.resolve(), fault: null, key: null, page: null };
   await context.route('**/*', async route => {
     const request = route.request();
     const url = request.url();
@@ -60,20 +61,39 @@ async function open(browser, base, w, viewer, events) {
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const token = (request.headers().authorization || '').replace(/^Token /, '');
     const toggles = path.endsWith('/favorite');
+    const key = gate.key; // the click that caused this request: assigned by the recorder
+    let fault = null;
     if (toggles) {
-      events.push({ kind: 'request', method, path });
+      [fault, gate.fault] = [gate.fault, null];
+      events.push({ kind: 'request', key, method, path, fault });
+      await gate.page.waitForTimeout(300);
+      events.push({ kind: 'ui', at: 'sent', ...(await look(gate.page)) });
       if (gate.held) await new Promise(release => gate.waiting.push(release));
     }
     // Forward favorite calls one at a time, so the backend history is sequential.
     const forward = async () => {
-      const before = toggles ? await snapshot(base, w) : null;
-      const r = await call(base, method, path, token || null, request.postDataJSON() ?? undefined);
-      if (toggles) {
-        const after = await snapshot(base, w);
-        const a = r.body?.article;
-        events.push({ kind: 'served', method, path, viewer, status: r.status, before, after,
-          reply: a ? { title: a.title, author: a.author.username, count: a.favoritesCount, favorited: a.favorited } : null });
+      const serve = async () => {
+        const before = toggles ? await snapshot(base, w) : null;
+        const r = await call(base, method, path, token || null, request.postDataJSON() ?? undefined);
+        if (toggles) {
+          const after = await snapshot(base, w);
+          const a = r.body?.article;
+          events.push({ kind: 'served', key, method, path, viewer, status: r.status, before, after,
+            reply: a ? { title: a.title, author: a.author.username, count: a.favoritesCount, favorited: a.favorited } : null });
+        }
+        return r;
+      };
+      const delivered = how => toggles && events.push({ kind: 'delivered', key, how });
+      if (fault === 'neverSent') { delivered('connection dropped'); return route.abort(); }
+      if (fault === 'serverError') {
+        delivered('500');
+        return route.fulfill({ status: 500, headers: { ...cors, 'content-type': 'application/json' }, body: '{}' });
       }
+      let r = await serve();
+      if (fault === 'redelivered') r = await serve();
+      if (fault === 'noReply') return; // the route is left open
+      if (fault === 'lostReply') { delivered('connection dropped'); return route.abort(); }
+      delivered(String(r.status));
       await route.fulfill({ status: r.status, headers: { ...cors, 'content-type': 'application/json' }, body: r.text });
     };
     if (!toggles) return forward();
@@ -81,6 +101,7 @@ async function open(browser, base, w, viewer, events) {
     return gate.chain;
   });
   const page = await context.newPage();
+  gate.page = page;
   return { context, page, gate };
 }
 
@@ -91,30 +112,35 @@ async function look(page) {
     disabledClass: b.classList.contains('disabled'),
     disabledAttribute: b.disabled,
   })));
-  return { path: new URL(page.url()).pathname, buttons };
+  const errors = await page.locator('.error-messages li').allTextContents();
+  return { path: new URL(page.url()).pathname, buttons, errors };
 }
 
-const pause = page => page.waitForTimeout(700);
+const pause = page => page.waitForTimeout(1200);
+function click(events, gate) {
+  gate.key = 'r' + (events.filter(e => e.kind === 'click').length + 1);
+  events.push({ kind: 'click', key: gate.key });
+}
 
 const SCENARIOS = {
   async toggle(browser, base, w, events) {
-    const { page } = await open(browser, base, w, 'bob', events);
+    const { page, gate } = await open(browser, base, w, 'bob', events);
     await page.goto(`${APP}/article/${w.slug}`);
     await page.locator('app-favorite-button button').first().waitFor();
     events.push({ kind: 'ui', at: 'loaded', ...(await look(page)) });
     for (const at of ['after-first-click', 'after-second-click']) {
-      events.push({ kind: 'click' });
+      click(events, gate);
       await page.locator('app-favorite-button button').first().click();
       await pause(page);
       events.push({ kind: 'ui', at, ...(await look(page)) });
     }
   },
   async anonymousClick(browser, base, w, events) {
-    const { page } = await open(browser, base, w, null, events);
+    const { page, gate } = await open(browser, base, w, null, events);
     await page.goto(`${APP}/article/${w.slug}`);
     await page.locator('app-favorite-button button').first().waitFor();
     events.push({ kind: 'ui', at: 'loaded', ...(await look(page)) });
-    events.push({ kind: 'click' });
+    click(events, gate);
     await page.locator('app-favorite-button button').first().click();
     await pause(page);
     events.push({ kind: 'ui', at: 'after-click', ...(await look(page)) });
@@ -134,14 +160,14 @@ const SCENARIOS = {
     events.push({ kind: 'ui', at: 'loaded', ...(await look(page)) });
   },
   async countMovedElsewhere(browser, base, w, events) {
-    const { page } = await open(browser, base, w, 'bob', events);
+    const { page, gate } = await open(browser, base, w, 'bob', events);
     await page.goto(`${APP}/article/${w.slug}`);
     await page.locator('app-favorite-button button').first().waitFor();
     events.push({ kind: 'ui', at: 'loaded', ...(await look(page)) });
     await call(base, 'POST', `/articles/${w.slug}/favorite`, w.tokens.cat);
-    events.push({ kind: 'click' });
+    click(events, gate);
     await page.locator('app-favorite-button button').first().click();
-    await pause(page);
+    await page.waitForTimeout(1200);
     events.push({ kind: 'ui', at: 'after-click', ...(await look(page)), backend: await snapshot(base, w) });
   },
   async doubleClick(browser, base, w, events) {
@@ -152,7 +178,7 @@ const SCENARIOS = {
     events.push({ kind: 'ui', at: 'loaded', ...(await look(page)) });
     gate.held = true;
     for (const at of ['pending-after-first-click', 'pending-after-second-click']) {
-      events.push({ kind: 'click' });
+      click(events, gate);
       await button.click();
       await pause(page);
       events.push({ kind: 'ui', at, ...(await look(page)) });
@@ -170,6 +196,21 @@ const SCENARIOS = {
     events.push({ kind: 'ui', at: 'reloaded', ...(await look(page)) });
   },
 };
+
+for (const fault of ['lostReply', 'neverSent', 'serverError', 'noReply', 'redelivered']) {
+  SCENARIOS[fault] = async (browser, base, w, events) => {
+    const { page, gate } = await open(browser, base, w, 'bob', events);
+    await page.goto(`${APP}/article/${w.slug}`);
+    const button = page.locator('app-favorite-button button').first();
+    await button.waitFor();
+    events.push({ kind: 'ui', at: 'loaded', ...(await look(page)) });
+    gate.fault = fault;
+    click(events, gate);
+    await button.click();
+    await page.waitForTimeout(2000);
+    events.push({ kind: 'ui', at: 'after', ...(await look(page)), backend: await snapshot(base, w) });
+  };
+}
 
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'] });
 const runs = [];

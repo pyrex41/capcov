@@ -14,6 +14,9 @@ unfavorite and read one article.
     frontend/ui.ops           the page model; link.json links it to the backend
     frontend/judge.sh         judge a recording
     frontend/angular-fix.patch  control for the two frontend findings
+    frontend/angular-refetch.patch  on top of it: reread after a failed request
+    frontend/matrix.sh        record and judge several Angular variants
+    frontend/PREDICTIONS.md   verdicts expected before the failure runs
 
 Needs Docker, Nix, and a capcov checkout at `../capcov-fork`. The upstream
 projects are cloned into `vendor/`. See FINDINGS.md.
