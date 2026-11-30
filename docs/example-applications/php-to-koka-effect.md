@@ -36,13 +36,21 @@ Effect's typed errors and services help list the failures a screen must handle
 and swap real services for test ones. As with Koka, the types describe the
 program, not the observed behavior.
 
-## What this application needs that CapCov lacks
+## Models of the two sides
 
-* Return values in system models. Most frontend-visible behavior is a response.
-* A model of interface state: what is shown, enabled and requested. Flows check
-  declared assertions; they are not a behavioral model of the screen.
-* A stated relation between a frontend history and the backend history it caused,
-  including retries and unknown outcomes.
+[Replies, interface models and linked histories](../replies-and-linked-models.md)
+give the frontend a model of what it holds, allows and shows, give backend
+commands a reply, and relate a sequential frontend history to the backend
+history it caused. The application supplies both models, the link declaration,
+the observations and their order.
+
+## What this application still needs
+
+* Observing the two sides independently. Neither side's types or handlers are
+  evidence of what happened.
+* Concurrent users and overlapping requests, which sequential histories exclude.
+* Structured values, nulls, and lists passed from a reply into the interface.
+* Layout, rendering, timing and accessibility, which these models do not describe.
 
 ## Unverified
 

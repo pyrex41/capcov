@@ -114,6 +114,7 @@
 
 (define caps.command
   N [[command N Args Pre As Post] | _] -> [command N Args Pre As Post]
+  N [[command N Args Pre As Post Rp] | _] -> [command N Args Pre As Post Rp]
   N [_ | Cs] -> (caps.command N Cs)
   _ [] -> (error "system: undeclared command"))
 
@@ -147,6 +148,36 @@
     (if (and (caps.state-ok? M S) (and (caps.invariants? M S) (caps.pred Post [[caps.before Before] | E] [] S)))
         [result S Effects Trace] [rejected invariant]))
 
+\\ A reply is evaluated on the committed state, after every commit check.
+\\ Records are ordered by row key, never by state order.
+(define caps.by-key
+  [] -> []
+  [R | Rs] -> (caps.insert-by-key R (caps.by-key Rs)))
+
+(define caps.insert-by-key
+  R [] -> [R]
+  R [Q | Qs] -> [R Q | Qs] where (caps.lex? (nth 3 R) (nth 3 Q))
+  R [Q | Qs] -> [Q | (caps.insert-by-key R Qs)])
+
+(define caps.record-of
+  R Fs E S -> [(nth 3 R) (caps.sort-fields (caps.fields Fs E R S))])
+
+(define caps.reply-part
+  [reply-value N X] E S -> [reply-value N (caps.expr X E [] S)]
+  [reply-rows N T P Fs] E S ->
+    [reply-rows N (map (/. R (caps.record-of R Fs E S))
+                       (capop.filter (/. R (caps.pred P E R S)) (caps.by-key (caps.rows T S))))])
+
+(define caps.attach
+  [command _ _ _ _ _ [reply | Ps]] E Before [result S Es T] ->
+    [result S Es T (map (/. P (caps.reply-part P [[caps.before Before] | E] S)) Ps)]
+  _ _ _ R -> R)
+
+\\ A supplied trace speaks about the transaction, not about the reply.
+(define caps.traced?
+  [result S Es T _] X -> (= [result S Es T] X)
+  R X -> (= R X))
+
 (define caps.run
   M N E S Fuel ->
     (let C (caps.command N (caps.commands M))
@@ -154,7 +185,7 @@
                                     (caps.sorted (nth 3 C))))
         (if (and (caps.state-ok? M S) (caps.invariants? M S))
           (if (caps.pred (nth 4 C) E [] S)
-            (caps.finish M (nth 6 C) E S (hd (caps.exec (nth 5 C) E [] [working S [] []] Fuel)))
+            (caps.attach C E S (caps.finish M (nth 6 C) E S (hd (caps.exec (nth 5 C) E [] [working S [] []] Fuel))))
             [rejected precondition])
           (error "system: invalid initial state or invariant"))
         (error "system: argument names do not match command"))))
@@ -171,7 +202,10 @@
   S [result _ _ _] [fail [rejected _]] -> []
   S _ [fail [aborted]] -> [[result S [] []]]
   S [result After Effects Trace] [info] -> [[result S [] []] [result After Effects Trace]]
-  S [rejected _] [info] -> [[result S [] []]])
+  S [rejected _] [info] -> [[result S [] []]]
+  S [result After Effects Trace Reply] [ok] -> [[result After Effects Trace Reply]]
+  S [result _ _ _ _] [fail [rejected _]] -> []
+  S [result After Effects Trace _] [info] -> [[result S [] []] [result After Effects Trace]])
 
 \\ Rejection labels are symbols (precondition, invariant, duplicate-key,
 \\ missing-row) or a require's string; on the wire both are strings.
@@ -201,13 +235,15 @@
   Inv Alts -> (map (/. Alt (caps.identify-one Inv Alt)) Alts))
 
 (define caps.identify-one
-  Inv [result S Es T] -> [result S (map (/. L [effect Inv (caps.attempt Inv) L]) Es) T])
+  Inv [result S Es T] -> [result S (map (/. L [effect Inv (caps.attempt Inv) L]) Es) T]
+  Inv [result S Es T Rp] -> [result S (map (/. L [effect Inv (caps.attempt Inv) L]) Es) T Rp])
 
 \\ The assumptions a model's results carry (section 7). A system that names
 \\ its assumptions carries those; a v1 system is read with the bridge's, the
 \\ ones its commands need (the same list R-ASSUME requires of a declaration).
 (define caps.publishes?
-  [command _ _ _ As _] -> (not (= [] (nth 3 (caps.summary As)))))
+  [command _ _ _ As _] -> (not (= [] (nth 3 (caps.summary As))))
+  [command _ _ _ As _ _] -> (not (= [] (nth 3 (caps.summary As)))))
 
 (define caps.publishing
   Cs -> (if (capop.all? (/. C (not (caps.publishes? C))) Cs) [] ["atomic-publish-v1"]))
@@ -226,8 +262,13 @@
             (and (capop.all? (/. A (element? A ["info-in-place-v1" "atomic-publish-v1" "single-landing-v1"])) As)
                  (capop.all? (/. A (element? A As)) (caps.needed Cs)))))
 
+\\ An observation without a reply matches only an alternative without one, and
+\\ one with a reply only an alternative carrying that reply.
 (define caps.accepts?
   Alternatives S E -> (prolog? (capop.member [result (receive S) (receive E) Trace] (receive Alternatives))))
+
+(define caps.accepts-reply?
+  Alternatives S E Rp -> (prolog? (capop.member [result (receive S) (receive E) Trace (receive Rp)] (receive Alternatives))))
 
 \\ Access analysis walks the same compositional syntax, including predicates.
 (define caps.reads-expr
@@ -270,11 +311,22 @@
   [] -> [[] [] []]
   [[named _ A] | As] -> (caps.merge-summary (caps.summary-action A) (caps.summary As)))
 
+(define caps.reads-reply
+  [] -> []
+  [[reply-value _ X] | Ps] -> (capop.union (caps.reads-expr X) (caps.reads-reply Ps))
+  [[reply-rows _ T P Fs] | Ps] ->
+    (capop.union (capop.union [T] (capop.union (caps.reads-pred P) (caps.reads-fields Fs)))
+                 (caps.reads-reply Ps)))
+
+(define caps.reply-reads
+  [command _ _ _ _ _ [reply | Ps]] -> (caps.reads-reply Ps)
+  _ -> [])
+
 (define caps.analyze
   M N -> (let C (caps.command N (caps.commands M))
-    (caps.merge-summary [(capop.union (caps.reads-pred (nth 4 C))
+    (caps.merge-summary [(caps.reply-reads C) [] []] (caps.merge-summary [(capop.union (caps.reads-pred (nth 4 C))
                                      (capop.union (caps.reads-pred (nth 6 C)) (map (/. T (nth 2 T)) (caps.tables M)))) [] []]
-                        (caps.summary (nth 5 C)))))
+                        (caps.summary (nth 5 C))))))
 
 (define caps.insert-sorted
   X [] -> [X]
@@ -346,7 +398,54 @@
      (and (capop.unique? (caps.names As))
       (and (<= (length (caps.names As)) 64)
        (and (caps.scope-pred? Pre Args no-row Ts)
-        (and (caps.scope-actions? As Args no-row Ts) (caps.scope-pred? Post [caps.before | Args] no-row Ts)))))))
+        (and (caps.scope-actions? As Args no-row Ts) (caps.scope-pred? Post [caps.before | Args] no-row Ts))))))
+  [command N Args Pre As Post [reply | Ps]] Ts ->
+    (and (caps.scope-command? [command N Args Pre As Post] Ts)
+     (and (<= (length Ps) 16)
+      (and (capop.unique? (caps.reply-names Ps))
+           (capop.all? (/. P (caps.scope-reply-part? P [caps.before | Args] Ts)) Ps)))))
+
+(define caps.reply-names
+  Ps -> (map (/. P (nth 2 P)) Ps))
+
+\\ [before X] changes the state X reads, not the current row, so a row field
+\\ under it would silently be the final value. A reply refuses that.
+(define caps.row-field?
+  [row-field _] -> true
+  [before X] -> (caps.row-field? X)
+  [lookup _ K _] -> (caps.row-field? K)
+  [int-add X Y] -> (or (caps.row-field? X) (caps.row-field? Y))
+  [int-sub X Y] -> (or (caps.row-field? X) (caps.row-field? Y))
+  _ -> false)
+
+(define caps.stale-expr?
+  [before X] -> (caps.row-field? X)
+  [lookup _ K _] -> (caps.stale-expr? K)
+  [int-add X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  [int-sub X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  _ -> false)
+
+(define caps.stale-pred?
+  [less-than X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  [equal X Y] -> (or (caps.stale-expr? X) (caps.stale-expr? Y))
+  [exists _ K] -> (caps.stale-expr? K)
+  [negate P] -> (caps.stale-pred? P)
+  [both P Q] -> (or (caps.stale-pred? P) (caps.stale-pred? Q))
+  [either P Q] -> (or (caps.stale-pred? P) (caps.stale-pred? Q))
+  [some-row _ P] -> (caps.stale-pred? P)
+  [every-row _ P] -> (caps.stale-pred? P)
+  _ -> false)
+
+(define caps.scope-reply-part?
+  [reply-value _ X] Args Ts -> (caps.scope-expr? X Args no-row Ts)
+  [reply-rows _ T P Fs] Args Ts ->
+    (and (caps.member-table? T Ts)
+     (and (<= (length Fs) 64)
+      (and (capop.unique? (map (function hd) Fs))
+       (and (not (caps.stale-pred? P))
+        (and (caps.scope-pred? P Args T Ts)
+             (capop.all? (/. F (and (not (caps.stale-expr? (nth 2 F)))
+                                    (caps.scope-expr? (nth 2 F) Args T Ts))) Fs)))))))
 
 (define caps.schema?
   [table _ Fields Unique Foreign] Ts ->

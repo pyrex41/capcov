@@ -11,7 +11,7 @@ import shutil
 
 from . import OperationError, _sha, MAX_BYTES, _state
 from .process import run
-from .system import canonical, digest, certify, evaluate, _request
+from .system import canonical, digest, certify, evaluate, reply_commands, _request
 
 
 def _identity(command):
@@ -110,6 +110,9 @@ def _observe(command, payload, timeout):
 
 def run_scenario(source, scenario, command, *, fuel=1024, timeout=60, replay=True):
     payload = _payload(scenario, fuel)
+    replying = reply_commands(source)
+    if any(s["call"]["command"] in replying for s in payload["steps"]):
+        raise OperationError("capcov-scenario-adapter-v1 observes no reply")
     identity = _identity(command)
     # Validate construction before invoking consumer code. Subsequent model
     # checks use observed predecessor states, not oracle-generated successors.

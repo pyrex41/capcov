@@ -252,3 +252,25 @@
   N : string; As : (list string); Ts : caps-tables; Cs : caps-commands; Ps : caps-invariants;
   ______________________
   [system N As Ts Cs Ps] : caps-system-shape;)
+
+\\ Replies (docs/replies-and-linked-models.md). A command may name what it
+\\ returns to its caller: values, and records of selected rows.
+(datatype caps-reply-part
+  N : string; X : caps-expr;
+  ______________________
+  [reply-value N X] : caps-reply-part;
+  N : string; T : string; P : caps-pred; Fs : caps-fields;
+  ______________________
+  [reply-rows N T P Fs] : caps-reply-part;)
+
+(datatype caps-reply-parts
+  ______________________
+  [] : caps-reply-parts;
+  X : caps-reply-part; Xs : caps-reply-parts;
+  ______________________
+  (cons X Xs) : caps-reply-parts;)
+
+(datatype caps-command-replying
+  N : string; Args : (list string); Pre : caps-pred; As : caps-actions; Post : caps-pred; Rs : caps-reply-parts;
+  ______________________
+  [command N Args Pre As Post [reply | Rs]] : caps-command;)

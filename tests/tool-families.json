@@ -50,6 +50,8 @@
     "tests.claim_semantics.test_shen_workbench.ShenFrozenPackTest",
     "tests.claim_semantics.test_spec_compiler.NativeSpecTests",
     "tests.claim_semantics.test_operations.NativeOperationTests",
+    "tests.claim_semantics.test_linked.LinkedHistoryTests",
+    "tests.claim_semantics.test_replies.ReplyTests",
     "tests.claim_semantics.test_systems.NativeSystemTests",
     "tests.claim_semantics.test_reasoning.NativeReasoningTests",
     "tests.claim_semantics.test_adapters_induction.NativeInductionTests",

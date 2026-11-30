@@ -123,6 +123,11 @@ accepts the conclusion's head tag today; `—` means the conclusion has no tag
 | `caps-values` | `[] : caps-values` | — | — | 244 | — |
 | `caps-values` | `(cons X Xs) : caps-values` | `X : caps-value`; `Xs : caps-values` | — | 247 | — |
 | `caps-system-assuming` | `[system N As Ts Cs Ps] : caps-system-shape` | `N : string`; `As : (list string)`; `Ts : caps-tables`; `Cs : caps-commands`; `Ps : caps-invariants` | — | 254 | yes |
+| `caps-reply-part` | `[reply-value N X] : caps-reply-part` | `N : string`; `X : caps-expr` | — | 261 | yes |
+| `caps-reply-part` | `[reply-rows N T P Fs] : caps-reply-part` | `N : string`; `T : string`; `P : caps-pred`; `Fs : caps-fields` | — | 264 | yes |
+| `caps-reply-parts` | `[] : caps-reply-parts` | — | — | 268 | — |
+| `caps-reply-parts` | `(cons X Xs) : caps-reply-parts` | `X : caps-reply-part`; `Xs : caps-reply-parts` | — | 271 | — |
+| `caps-command-replying` | `[command N Args Pre As Post [reply \| Rs]] : caps-command` | `N : string`; `Args : (list string)`; `Pre : caps-pred`; `As : caps-actions`; `Post : caps-pred`; `Rs : caps-reply-parts` | — | 276 | yes |
 <!-- END GENERATED ir-constructors -->
 
 A command runs its actions as one transaction (`caps.run`,
@@ -868,8 +873,10 @@ Still open:
 1. **Attempt identity.** Assigned as `Inv/step`, or written in the model (a
    stored attempt counter, a message id the real system sends)? The draft
    assigns it; an adapter then needs a mapping from the real identifier.
-2. **Response values.** Not modeled, so "replay returns the original result"
-   is weakened to "same outcome, no state change".
+2. **Response values.** Decided; see
+   [replies and linked models](replies-and-linked-models.md). A command may
+   declare a reply. Replay returning the original result still needs the model
+   to store it.
 3. **At-most-once and in-flight rows.** H3-drained ends in `unsettled_effect`:
    the intended model never redelivers an in-flight row. Is reconciliation
    (query the receiver by intent) part of the intended model, and with what

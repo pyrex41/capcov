@@ -1,0 +1,16 @@
+; A callee: renames a note once per request identity.
+[system "notes"
+ [[table "note" ["title"] [] []]
+  [table "receipt" ["id" "title"] [] []]]
+ [[command "rename" ["id" "title" "request"]
+   [both [exists "note" [argument "id"]] [negate [equal [argument "title"] [literal ""]]]]
+   [[named "once" [choose [exists "receipt" [argument "request"]]
+     [[named "same" [require "request-conflict"
+        [both [equal [lookup "receipt" [argument "request"] "id"] [argument "id"]]
+              [equal [lookup "receipt" [argument "request"] "title"] [argument "title"]]]]]]
+     [[named "set" [update "note" [argument "id"] "title" [argument "title"]]]
+      [named "record" [insert "receipt" [argument "request"]
+        [["id" [argument "id"]] ["title" [argument "title"]]]]]]]]]
+   [exists "receipt" [argument "request"]]
+   [reply [reply-value "title" [lookup "note" [argument "id"] "title"]]]]]
+ []]

@@ -28,6 +28,8 @@ capcov system certify --spec model.ops --input requests.json --out certificate.j
 capcov system recheck --spec model.ops --input certificate.json
 capcov system claims --spec model.ops --input certificate.json
 capcov system harness --spec model.ops --input requests.json --adapter ./application-adapter
+capcov system allowed --spec interface.ops --input state-and-calls.json
+capcov system link --spec caller.ops --other callee.ops --input history.json
 ```
 
 `PYTHONPATH=src python -m capcov system ...` and
@@ -116,6 +118,9 @@ The ledger fixture's postcondition compares `[sum-field "wallet" "balance"]`
 with `[before [sum-field "wallet" "balance"]]`. Its explicit transfer record
 implements idempotency and rejects a reused request ID with different arguments.
 The engine supplies neither hidden deduplication nor hidden authorization.
+
+A command may also declare a reply, what it returns to its caller; see
+[replies and linked models](replies-and-linked-models.md).
 
 ## Judgments and guarantees
 
