@@ -1,0 +1,785 @@
+[
+ {
+  "command": "favorite",
+  "args": {
+   "viewer": "bob",
+   "slug": "a1",
+   "mark": "f1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   }
+  ]
+ },
+ {
+  "command": "favorite",
+  "args": {
+   "viewer": "ann",
+   "slug": "a1",
+   "mark": "f1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   }
+  ]
+ },
+ {
+  "command": "favorite",
+  "args": {
+   "viewer": "bob",
+   "slug": "a1",
+   "mark": "f9"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   }
+  ]
+ },
+ {
+  "command": "favorite",
+  "args": {
+   "viewer": "ann",
+   "slug": "a1",
+   "mark": "f9"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   }
+  ]
+ },
+ {
+  "command": "unfavorite",
+  "args": {
+   "viewer": "bob",
+   "slug": "a1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   }
+  ]
+ },
+ {
+  "command": "unfavorite",
+  "args": {
+   "viewer": "ann",
+   "slug": "a1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   }
+  ]
+ },
+ {
+  "command": "unfavorite",
+  "args": {
+   "viewer": "bob",
+   "slug": "a1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "2"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f2",
+    "fields": {
+     "user": "ann",
+     "article": "a1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f3",
+    "fields": {
+     "user": "bob",
+     "article": "a2"
+    }
+   }
+  ]
+ },
+ {
+  "command": "read",
+  "args": {
+   "viewer": "bob",
+   "slug": "a1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "2"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f2",
+    "fields": {
+     "user": "ann",
+     "article": "a1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f3",
+    "fields": {
+     "user": "bob",
+     "article": "a2"
+    }
+   }
+  ]
+ },
+ {
+  "command": "read",
+  "args": {
+   "viewer": "ann",
+   "slug": "a1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   }
+  ]
+ },
+ {
+  "command": "read",
+  "args": {
+   "viewer": "",
+   "slug": "a1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "2"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f2",
+    "fields": {
+     "user": "ann",
+     "article": "a1"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f3",
+    "fields": {
+     "user": "bob",
+     "article": "a2"
+    }
+   }
+  ]
+ },
+ {
+  "command": "favorite",
+  "args": {
+   "viewer": "",
+   "slug": "a1",
+   "mark": "f1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   }
+  ]
+ },
+ {
+  "command": "unfavorite",
+  "args": {
+   "viewer": "",
+   "slug": "a1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "1"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "favorite",
+    "key": "f1",
+    "fields": {
+     "user": "bob",
+     "article": "a1"
+    }
+   }
+  ]
+ },
+ {
+  "command": "favorite",
+  "args": {
+   "viewer": "bob",
+   "slug": "missing",
+   "mark": "f1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   }
+  ]
+ },
+ {
+  "command": "unfavorite",
+  "args": {
+   "viewer": "bob",
+   "slug": "missing"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   }
+  ]
+ },
+ {
+  "command": "read",
+  "args": {
+   "viewer": "bob",
+   "slug": "missing"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   }
+  ]
+ },
+ {
+  "command": "favorite",
+  "args": {
+   "viewer": "",
+   "slug": "missing",
+   "mark": "f1"
+  },
+  "state": [
+   {
+    "table": "user",
+    "key": "ann",
+    "fields": {
+     "name": "ann"
+    }
+   },
+   {
+    "table": "user",
+    "key": "bob",
+    "fields": {
+     "name": "bob"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a1",
+    "fields": {
+     "title": "title-a1",
+     "author": "ann",
+     "favorites": "0"
+    }
+   },
+   {
+    "table": "article",
+    "key": "a2",
+    "fields": {
+     "title": "title-a2",
+     "author": "ann",
+     "favorites": "0"
+    }
+   }
+  ]
+ }
+]
