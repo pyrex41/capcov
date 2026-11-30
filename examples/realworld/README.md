@@ -1,22 +1,41 @@
-# RealWorld trial for capcov
+# Example application: RealWorld (Conduit)
 
-A consumer of capcov, kept outside the engine. First slice: favorite,
-unfavorite and read one article.
+A consumer of CapCov applied to the public
+[RealWorld](https://github.com/realworld-apps/realworld) apps. Nothing here is
+part of the engine. One slice: favorite, unfavorite and read an article, on two
+backends (Go, Nitro) and the Angular frontend. Results and their limits are in
+[FINDINGS.md](FINDINGS.md); they describe the commits pinned in `fetch.sh`.
 
-    favorites/favorites.ops   the model
-    favorites/cases.py        starting states and calls (no expected results)
-    favorites/adapter.py      drives a RealWorld backend over HTTP
-    favorites/run.sh          BASE_URL NAME  -> runs/NAME.json
-    favorites/report.py       summary of a report
-    mutants.sh                a fix and two planted bugs in the Go backend
-    up.sh                     start backends and Angular in Docker
-    frontend/run.sh           record the article page in a browser
-    frontend/ui.ops           the page model; link.json links it to the backend
-    frontend/judge.sh         judge a recording
-    frontend/angular-fix.patch  control for the two frontend findings
-    frontend/angular-refetch.patch  on top of it: reread after a failed request
-    frontend/matrix.sh        record and judge several Angular variants
-    frontend/PREDICTIONS.md   verdicts expected before the failure runs
+## Run
 
-Needs Docker, Nix, and a capcov checkout at `../capcov-fork`. The upstream
-projects are cloned into `vendor/`. See FINDINGS.md.
+Needs Docker, Nix, Python 3 and `patch`. From this directory:
+
+```sh
+./fetch.sh                     # pinned upstream projects into vendor/
+./variants.sh                  # patched Angular copies into runs/
+./up.sh                        # both backends and Angular, on localhost 18080 and 13000
+./favorites/run.sh http://127.0.0.1:18080 gin
+./favorites/run.sh http://127.0.0.1:13000 nitro
+python3 favorites/report.py runs/gin.json
+./frontend/matrix.sh published=vendor/angular-realworld-example-app \
+  fixed=runs/angular-fixed refetch=runs/angular-refetch
+./mutants.sh                   # a fixed and two broken Go backends
+docker rm -f rw-gin rw-nitro rw-angular
+```
+
+`favorites/run.sh` exits 1 when a case mismatches, which is expected for the
+published Go backend.
+
+The scripts execute third-party code in containers. The browser run resolves no
+host but localhost, so the app's hard-coded public demo API is never contacted.
+
+## Files
+
+| Path | Contents |
+| --- | --- |
+| `favorites/favorites.ops` | Backend model |
+| `favorites/cases.py`, `adapter.py` | Starting states and calls; HTTP adapter |
+| `frontend/ui.ops`, `link.json` | Article page model and its link to the backend |
+| `frontend/record.mjs`, `judge.py` | Browser recorder and judge |
+| `frontend/*.patch` | Frontend controls for the findings |
+| `frontend/PREDICTIONS.md` | Verdicts written before the failure runs |

@@ -164,8 +164,8 @@ including the Go anonymous read, which no frontend patch changes.
     ignored click as `rejected`.
 12. A response command that is not admitted also reports its invocation as
     having no observed response, which reads like a second fault. Now marked
-    with `unaccepted_response_event` (capcov branch feat/explain-rejected-models,
-    which also makes a refused model say why: item 1).
+    with `unaccepted_response_event` (merged in pyrex41/capcov #37, which
+    also makes a refused model say why: item 1).
 
 ## Not done
 

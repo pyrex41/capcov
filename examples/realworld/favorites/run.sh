@@ -2,7 +2,7 @@
 # usage: run.sh BASE_URL OUTPUT_NAME [CAPCOV_CHECKOUT]
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-capcov=${3:-$here/../../capcov-fork}
+capcov=${3:-$here/../../..}
 mkdir -p "$here/../runs"
 python3 "$here/cases.py"
 cd "$capcov"
