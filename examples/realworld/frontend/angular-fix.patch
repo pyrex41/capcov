@@ -1,0 +1,85 @@
+diff --git a/src/app/features/article/components/article-preview.component.ts b/src/app/features/article/components/article-preview.component.ts
+index 593e85d..ef4d204 100644
+--- a/src/app/features/article/components/article-preview.component.ts
++++ b/src/app/features/article/components/article-preview.component.ts
+@@ -40,11 +40,11 @@ export class ArticlePreviewComponent {
+     this.article.set(value);
+   }
+ 
+-  toggleFavorite(favorited: boolean): void {
++  toggleFavorite({ favorited, favoritesCount }: Article): void {
+     this.article.update(article => ({
+       ...article,
+       favorited,
+-      favoritesCount: favorited ? article.favoritesCount + 1 : article.favoritesCount - 1,
++      favoritesCount,
+     }));
+   }
+ }
+diff --git a/src/app/features/article/components/favorite-button.component.ts b/src/app/features/article/components/favorite-button.component.ts
+index 91c3b54..345cc5d 100644
+--- a/src/app/features/article/components/favorite-button.component.ts
++++ b/src/app/features/article/components/favorite-button.component.ts
+@@ -39,7 +39,7 @@ export class FavoriteButtonComponent {
+   isSubmitting = signal(false);
+ 
+   @Input() article!: Article;
+-  @Output() toggle = new EventEmitter<boolean>();
++  @Output() toggle = new EventEmitter<Article>();
+ 
+   constructor(
+     private readonly articleService: ArticlesService,
+@@ -48,6 +48,7 @@ export class FavoriteButtonComponent {
+   ) {}
+ 
+   toggleFavorite(): void {
++    if (this.isSubmitting()) return;
+     this.isSubmitting.set(true);
+ 
+     this.userService.isAuthenticated
+@@ -67,9 +68,9 @@ export class FavoriteButtonComponent {
+         takeUntilDestroyed(this.destroyRef),
+       )
+       .subscribe({
+-        next: () => {
++        next: updated => {
+           this.isSubmitting.set(false);
+-          this.toggle.emit(!this.article.favorited);
++          this.toggle.emit(updated);
+         },
+         error: () => {
+           this.isSubmitting.set(false);
+diff --git a/src/app/features/article/pages/article/article.component.ts b/src/app/features/article/pages/article/article.component.ts
+index 0219afa..f81e458 100644
+--- a/src/app/features/article/pages/article/article.component.ts
++++ b/src/app/features/article/pages/article/article.component.ts
+@@ -83,13 +83,13 @@ export default class ArticleComponent implements OnInit {
+       });
+   }
+ 
+-  onToggleFavorite(favorited: boolean): void {
++  onToggleFavorite({ favorited, favoritesCount }: Article): void {
+     this.article.update(article => {
+       if (!article) return article;
+       return {
+         ...article,
+         favorited,
+-        favoritesCount: favorited ? article.favoritesCount + 1 : article.favoritesCount - 1,
++        favoritesCount,
+       };
+     });
+   }
+diff --git a/src/app/features/article/services/articles.service.ts b/src/app/features/article/services/articles.service.ts
+index c60a042..13b21a3 100644
+--- a/src/app/features/article/services/articles.service.ts
++++ b/src/app/features/article/services/articles.service.ts
+@@ -48,7 +48,7 @@ export class ArticlesService {
+     return this.http.post<{ article: Article }>(`/articles/${slug}/favorite`, {}).pipe(map(data => data.article));
+   }
+ 
+-  unfavorite(slug: string): Observable<void> {
+-    return this.http.delete<void>(`/articles/${slug}/favorite`);
++  unfavorite(slug: string): Observable<Article> {
++    return this.http.delete<{ article: Article }>(`/articles/${slug}/favorite`).pipe(map(data => data.article));
+   }
+ }

@@ -1,0 +1,94 @@
+{
+ "format": "capcov-link-v1",
+ "requests": [
+  {
+   "emit": "favorite-requested",
+   "command": "favorite",
+   "key": "request",
+   "args": {
+    "viewer": {
+     "argument": "viewer"
+    },
+    "slug": {
+     "argument": "slug"
+    },
+    "mark": {
+     "argument": "request"
+    }
+   },
+   "responses": {
+    "ok": {
+     "command": "favorited",
+     "key": "request",
+     "args": {
+      "count": {
+       "reply": "favorites"
+      }
+     }
+    },
+    "rejected": {
+     "command": "refused",
+     "key": "request",
+     "args": {
+      "why": {
+       "label": true
+      }
+     }
+    },
+    "aborted": {
+     "command": "failed",
+     "key": "request",
+     "args": {}
+    },
+    "info": {
+     "command": "unsure",
+     "key": "request",
+     "args": {}
+    }
+   }
+  },
+  {
+   "emit": "unfavorite-requested",
+   "command": "unfavorite",
+   "key": "request",
+   "args": {
+    "viewer": {
+     "argument": "viewer"
+    },
+    "slug": {
+     "argument": "slug"
+    }
+   },
+   "responses": {
+    "ok": {
+     "command": "unfavorited",
+     "key": "request",
+     "args": {
+      "count": {
+       "reply": "favorites"
+      }
+     }
+    },
+    "rejected": {
+     "command": "un-refused",
+     "key": "request",
+     "args": {
+      "why": {
+       "label": true
+      }
+     }
+    },
+    "aborted": {
+     "command": "un-failed",
+     "key": "request",
+     "args": {}
+    },
+    "info": {
+     "command": "un-unsure",
+     "key": "request",
+     "args": {}
+    }
+   }
+  }
+ ]
+}

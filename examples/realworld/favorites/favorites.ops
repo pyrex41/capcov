@@ -1,0 +1,58 @@
+; RealWorld (Conduit): favorite, unfavorite and read one article.
+; "viewer" is "" for a request without a token. "mark" is the key the model
+; gives a new favorite row; the API does not expose it.
+; favoritesCount is a stored column because count-rows cannot filter.
+[system "realworld-favorites"
+ [[table "user" ["name"] ["name"] []]
+  [table "article" ["title" "author" [column "favorites" [int32]]] [] [[foreign "author" "user"]]]
+  [table "favorite" ["user" "article"] [] [[foreign "user" "user"] [foreign "article" "article"]]]]
+ [[command "favorite" ["viewer" "slug" "mark"] [yes]
+   [[named "auth" [require "unauthenticated" [exists "user" [argument "viewer"]]]]
+    [named "found" [require "not-found" [exists "article" [argument "slug"]]]]
+    [named "once" [choose
+      [some-row "favorite" [both [equal [row-field "user"] [argument "viewer"]]
+                                 [equal [row-field "article"] [argument "slug"]]]]
+      []
+      [[named "add" [insert "favorite" [argument "mark"]
+         [["user" [argument "viewer"]] ["article" [argument "slug"]]]]]
+       [named "count" [update "article" [argument "slug"] "favorites"
+         [int-add [lookup "article" [argument "slug"] "favorites"] [literal "1"]]]]]]]]
+   [yes]
+   [reply [reply-value "title" [lookup "article" [argument "slug"] "title"]]
+          [reply-value "author" [lookup "article" [argument "slug"] "author"]]
+          [reply-value "favorites" [lookup "article" [argument "slug"] "favorites"]]
+          [reply-rows "favorited" "user"
+            [both [equal [row-key] [argument "viewer"]]
+                  [some-row "favorite" [both [equal [row-field "user"] [argument "viewer"]]
+                                             [equal [row-field "article"] [argument "slug"]]]]]
+            [["user" [row-key]]]]]]
+  [command "unfavorite" ["viewer" "slug"] [yes]
+   [[named "auth" [require "unauthenticated" [exists "user" [argument "viewer"]]]]
+    [named "found" [require "not-found" [exists "article" [argument "slug"]]]]
+    [named "mine" [for-each "favorite"
+      [both [equal [row-field "user"] [argument "viewer"]]
+            [equal [row-field "article"] [argument "slug"]]]
+      [[named "drop" [remove "favorite" [row-key]]]
+       [named "uncount" [update "article" [argument "slug"] "favorites"
+         [int-sub [lookup "article" [argument "slug"] "favorites"] [literal "1"]]]]]]]]
+   [yes]
+   [reply [reply-value "title" [lookup "article" [argument "slug"] "title"]]
+          [reply-value "author" [lookup "article" [argument "slug"] "author"]]
+          [reply-value "favorites" [lookup "article" [argument "slug"] "favorites"]]
+          [reply-rows "favorited" "user"
+            [both [equal [row-key] [argument "viewer"]]
+                  [some-row "favorite" [both [equal [row-field "user"] [argument "viewer"]]
+                                             [equal [row-field "article"] [argument "slug"]]]]]
+            [["user" [row-key]]]]]]
+  [command "read" ["viewer" "slug"] [yes]
+   [[named "found" [require "not-found" [exists "article" [argument "slug"]]]]]
+   [yes]
+   [reply [reply-value "title" [lookup "article" [argument "slug"] "title"]]
+          [reply-value "author" [lookup "article" [argument "slug"] "author"]]
+          [reply-value "favorites" [lookup "article" [argument "slug"] "favorites"]]
+          [reply-rows "favorited" "user"
+            [both [equal [row-key] [argument "viewer"]]
+                  [some-row "favorite" [both [equal [row-field "user"] [argument "viewer"]]
+                                             [equal [row-field "article"] [argument "slug"]]]]]
+            [["user" [row-key]]]]]]]
+ []]

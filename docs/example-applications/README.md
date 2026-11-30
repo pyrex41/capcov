@@ -3,12 +3,17 @@
 CapCov does not assume a source language, target language, store or wire format.
 An application supplies those choices. These pages describe applications of
 CapCov and what each one has to provide; nothing in them is a requirement of the
-engine, and none of them is a validation record.
+engine, and none of these pages is a validation record.
 
 | Application | Legacy | Replacement | State |
 | --- | --- | --- | --- |
 | [Relational service rewrite](php-to-go-postgres.md) | PHP/MySQL service | Go/PostgreSQL service | The consumer that shaped the roadmap; its models and evidence are private |
 | [Effect-typed rewrite with a frontend](php-to-koka-effect.md) | PHP application | Koka backend, TypeScript/JavaScript frontend using Effect | Illustrative; nothing is built |
+
+A runnable one, with its results, is in
+[examples/realworld](../../examples/realworld/README.md): public RealWorld
+backends and the Angular frontend, checked with system models and linked
+histories.
 
 ## What every application supplies
 
