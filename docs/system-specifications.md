@@ -45,6 +45,13 @@ requested cases have support and no refutation. Recheck verifies reproduction,
 so a correctly reproduced certificate containing a disagreement returns 0.
 A simulation with no observation does not establish conformance.
 
+A model that fails construction or scope judgment is refused with
+`schema, scope or construction judgment failed`, followed by up to eight lines
+naming the refused table, command or invariant, why, and the part. The lines
+are produced only after refusal, by asking Shen's types and scope functions
+about smaller parts; if none can be named, the message says so. Fix the first
+lines and run again: faults of shape are reported before faults of scope.
+
 Runnable repository examples:
 
 ```sh

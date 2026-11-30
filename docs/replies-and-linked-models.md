@@ -189,6 +189,9 @@ is not detectable this way: the checker assumes every invocation of an observed
 request that matters is in the certificate, and reports a disagreement with the
 latest recorded one as `mismatch`.
 
+An unanswered invocation carries `unaccepted_response_event` when a response
+to it was in the history but its own case was refused or unobserved.
+
 Both models must pass Shen's construction judgment, including a side with no
 case. The link is validated against both models first: command names, exact argument
 lists, published kinds and reply value names.

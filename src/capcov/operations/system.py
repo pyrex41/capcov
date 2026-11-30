@@ -22,6 +22,12 @@ from . import OperationError, _native_shen, _sha, _string, _state, MAX_BYTES
 from .process import run as run_process
 
 SYSTEM_LIBRARIES = ("kernel.shen", "system.shen", "system-types.shen")
+# Loaded only to say why a model was refused; not part of any identity.
+EXPLAIN_LIBRARY = "system-explain.shen"
+REFUSED = "schema, scope or construction judgment failed"
+# A scope function meeting a misshapen part raises; that is a refusal too.
+ADMITTED = "(trap-error (caps.typechecks? M) (/. E false))"
+MAX_REASONS = 8
 SYSTEM_TAGS = frozenset(
     "system table foreign command literal argument row-key row-field lookup yes no equal negate both either exists some-row every-row insert update remove publish require choose for-each named column text int32 enum int-add int-sub less-than before count-rows sum-field reply reply-value reply-rows".split()
 )
@@ -388,6 +394,32 @@ def _error_row(row):
     )
 
 
+def _refusal(source, timeout):
+    """The refusal message, with the parts of the model Shen would not accept.
+
+    This runs only after admission has already failed. If no part can be
+    named, it says so rather than guessing.
+    """
+    from .native import invoke  # native imports nothing from here
+
+    try:
+        found, _ = invoke(
+            f"(let M {_term(source)} (caps.explain M))",
+            (*SYSTEM_LIBRARIES, EXPLAIN_LIBRARY),
+            timeout=timeout,
+        )
+        reasons = [r if len(r) <= 300 else r[:297] + "..." for r in found]
+    except (OperationError, TypeError):
+        reasons = []
+    if not reasons:
+        reasons = ["the refused part could not be located"]
+    if len(reasons) > MAX_REASONS:
+        reasons[MAX_REASONS:] = [f"and {len(reasons) - MAX_REASONS} more"]
+    return "".join(
+        [f"native system rejected input: {REFUSED}"] + [f"\n- {r}" for r in reasons]
+    )
+
+
 def evaluate(
     source,
     requests,
@@ -448,10 +480,10 @@ def evaluate(
             + "(tc +)\n(let M "
             + program
             + "\n"
-            + "(if (caps.typechecks? M) (capop.print-result ["
+            + f"(if {ADMITTED} (capop.print-result ["
             + " ".join(terms)
             + "]) "
-            + '(error "system: schema, scope or construction judgment failed")))\n'
+            + f'(error "system: {REFUSED}")))\n'
         )
         code, stdout, stderr = run_process(
             shen_runtime.bifrost_argv(launcher, impl, driver),
@@ -466,6 +498,8 @@ def evaluate(
             if line.startswith(marker)
         ]
         if code or len(lines) != 1:
+            if REFUSED.encode() in stderr + stdout:
+                raise OperationError(_refusal(source, timeout))
             raise OperationError(
                 "native system rejected input: "
                 + (stderr or stdout)[-2500:].decode(errors="replace")

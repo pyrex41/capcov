@@ -209,7 +209,27 @@ class LinkedHistoryTests(unittest.TestCase):
     def test_a_response_the_caller_did_not_take_in_does_not_answer(self):
         history = History().add("caller", SAVE).add("callee", RENAME)
         history.add("caller", RENAMED, "unknown", applied=False)
-        self.expect(history, "unresolved", "invocation has no observed response")
+        report = self.expect(
+            history, "unresolved", "invocation has no observed response"
+        )
+        # It ran and counted for nothing; it was not refused by the model.
+        self.assertNotIn("unaccepted_response_event", report["unresolved"][-1])
+        refused = History().add("caller", SAVE).add("callee", RENAME)
+        refused.add("caller", RENAMED)
+        # What the caller showed is not what its model admits for that response.
+        refused.cases["caller"][-1]["observed"]["effects"] = [
+            ["emit", "telemetry", "r"]
+        ]
+        report = self.expect(
+            refused, "mismatch", "observation is not admitted by the model"
+        )
+        self.assertEqual(
+            [
+                (f["reason"], f.get("unaccepted_response_event"))
+                for f in report["unresolved"]
+            ],
+            [("invocation has no observed response", 2)],
+        )
         applied = History().add("caller", SAVE).add("callee", RENAME)
         applied.add("caller", RENAMED, "unknown", applied=True)
         self.expect(applied, "matches")
