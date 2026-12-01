@@ -6,8 +6,9 @@ commands, and data operations, along with behavior that discovery missed. An
 optional CI gate enforces your coverage policy.
 
 **[The guide](docs/guide.md)** covers installation, adapters, a runnable example,
-and CI. The [documentation index](docs/README.md) also covers executable models,
-replay, and rewrite evaluation.
+and CI. The [explainer](docs/explainer.md) shows how coverage, replay, and formal
+reasoning fit together. Browse the [documentation index](docs/README.md) for
+individual commands and examples.
 
 ## Try it
 

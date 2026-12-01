@@ -1,7 +1,8 @@
 # CapCov documentation
 
 Start with the [guide](guide.md) to install CapCov, run the Go/HAR example, or
-add a coverage gate to CI.
+add a coverage gate to CI. Read the [explainer](explainer.md) for an overview
+of coverage, replay, fault checking, and formal reasoning.
 
 | Section | Use it to |
 | --- | --- |
